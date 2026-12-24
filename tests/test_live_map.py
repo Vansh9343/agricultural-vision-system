@@ -1,0 +1,146 @@
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
+
+from camera import Rejoiner
+from demo import run_demo
+from drive import Drive
+from live_map import create_app
+from stem import stem_angle
+
+BOX = (0, 0, 100, 100)
+
+
+@pytest.fixture
+def drive(tmp_path):
+    return Drive(str(tmp_path))
+
+
+def see(drive, plant, angle, times=5, side="left", now=0):
+    for _ in range(times):
+        drive.observe(plant, side, angle, 0.9, now)
+
+
+def statuses(drive):
+    return [s["status"] for s in drive.snapshot()["spots"]]
+
+
+def test_stem_angle():
+    assert stem_angle([(50, 10), (50, 30), (50, 60), (50, 90)], BOX) == pytest.approx(90)
+    assert stem_angle([(90, 10), (70, 30), (40, 60), (10, 90)], BOX) == pytest.approx(135)
+    assert stem_angle([(10, 10), (30, 30), (60, 60), (90, 90)], BOX) == pytest.approx(45)
+
+
+def test_unreadable_stems_give_no_angle():
+    bunched = [(56, 53), (54, 51), (53, 47), (51, 46)]
+    assert stem_angle(bunched, BOX) is None
+    assert stem_angle([(50, 10), (50, 90), (0, 0), (0, 0)], BOX) is None
+
+
+def test_plants_in_view_together_do_not_share_angles(drive):
+    drive.start("camera")
+    for _ in range(5):
+        drive.observe(1, "left", 90, 0.9, 0)
+        drive.observe(2, "left", 140, 0.9, 0)
+    assert statuses(drive) == ["upright", "tilted"]
+
+
+def test_plant_is_counted_once_and_glimpses_are_ignored(drive):
+    drive.start("camera")
+    see(drive, 1, 90, times=50)
+    see(drive, 2, 90, times=2)
+    assert drive.snapshot()["checked"] == 1
+
+
+def test_unreadable_plant_is_unclear_not_upright(drive):
+    drive.start("camera")
+    see(drive, 1, None)
+    snapshot = drive.snapshot()
+    assert (snapshot["unclear"], snapshot["needs_attention"]) == (1, 0)
+
+
+def test_a_few_lucky_angles_do_not_decide_the_result(drive):
+    drive.start("camera")
+    see(drive, 1, None, times=20)
+    see(drive, 1, 150, times=4)
+    assert statuses(drive) == ["unclear"]
+
+
+def test_plant_with_a_new_tracker_id_keeps_its_place():
+    rejoiner = Rejoiner()
+    assert rejoiner.resolve({1: (100, 0, 140, 100)}, 0) == {1: 1}
+    assert rejoiner.resolve({2: (80, 0, 122, 100), 3: (400, 0, 440, 100)}, 0.2) == {2: 1, 3: 3}
+    assert rejoiner.resolve({4: (80, 0, 122, 100)}, 5) == {4: 4}  # long gone, so a new plant
+
+
+def test_two_plants_in_view_are_never_joined():
+    rejoiner = Rejoiner()
+    rejoiner.resolve({1: (100, 0, 140, 100)}, 0)
+    assert rejoiner.resolve({1: (95, 0, 135, 100), 2: (110, 0, 150, 100)}, 0.1) == {1: 1, 2: 2}
+
+
+def test_empty_spots_need_distance_and_spacing(drive):
+    for spacing, expected in ((1.0, ["upright", "empty", "empty", "upright"]), (None, ["upright"] * 2)):
+        drive.start("camera", spacing_m=spacing)
+        drive.set_position(distance_m=1.0)
+        see(drive, 1, 90)
+        drive.set_position(distance_m=4.1)
+        see(drive, 2, 90)
+        assert statuses(drive) == expected
+        drive.finish()
+
+
+def test_removed_spot_does_not_come_back_as_empty(drive):
+    drive.start("camera", spacing_m=1.0)
+    for metre in (1, 2, 3):
+        drive.set_position(distance_m=metre)
+        see(drive, metre, 90)
+        if metre == 2:
+            drive.remove(drive.snapshot()["spots"][-1]["id"])
+    assert statuses(drive) == ["upright", "upright"]
+
+
+def test_rows_are_numbered_separately(drive):
+    drive.start("camera", layout="two")
+    see(drive, 1, 90, side="left")
+    see(drive, 2, 90, side="right")
+    see(drive, 3, 90, side="left")
+    assert [(s["row"], s["number"]) for s in drive.snapshot()["spots"]] == [
+        ("left", 1), ("right", 1), ("left", 2)]
+
+
+def test_spot_settles_after_the_buggy_passes(drive):
+    drive.start("camera")
+    see(drive, 1, 90, now=0)
+    drive.settle(1)
+    assert not drive.snapshot()["spots"][0]["settled"]
+    drive.settle(2)
+    assert drive.snapshot()["spots"][0]["settled"]
+
+
+def test_demo_drive(drive):
+    run_demo(drive, drive.start("demo", spacing_m=1.0), sleep=lambda _: None)
+    snapshot = drive.snapshot()
+    assert snapshot["state"] == "finished"
+    assert (snapshot["checked"], snapshot["needs_attention"]) == (10, 3)
+    assert [s["number"] for s in snapshot["spots"] if s["status"] == "empty"] == [6]
+    assert drive.to_csv().splitlines()[1].endswith(",demo")
+
+
+def test_web_api(drive):
+    web = create_app(drive).test_client()
+    assert web.get("/").status_code == 200
+    assert web.post("/api/drive/start", json={}).status_code == 400  # no camera
+    assert web.post("/api/position", json={"lat": 200}).status_code == 400
+    assert web.post("/api/position", json={"distance_m": "nan"}).status_code == 400
+    assert web.post("/api/position", json=[1]).status_code == 400
+    drive.start("camera")
+    assert web.post("/api/position", json={"distance_m": 2, "lat": 18.5, "lon": 73.8}).status_code == 200
+    see(drive, 1, 140)
+    spot = web.get("/api/drive").get_json()["spots"][0]
+    assert (spot["distance_m"], spot["lat"]) == (2, 18.5)
+    assert web.delete(f"/api/spots/{spot['id']}").status_code == 200
+    assert web.delete(f"/api/spots/{spot['id']}").status_code == 404

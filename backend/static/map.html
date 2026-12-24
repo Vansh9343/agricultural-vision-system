@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sapling check</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/map.css">
+</head>
+<body>
+<p id="demo-note" hidden>Demo data. This is a simulated drive, not camera results.</p>
+<p id="offline-note" role="alert" hidden>Lost contact with the buggy. Showing the last results received.</p>
+
+<header>
+  <div>
+    <h1 id="headline" aria-live="polite">Connecting</h1>
+    <p id="subline"></p>
+  </div>
+  <div id="actions">
+    <button id="start" class="primary">Start drive</button>
+    <button id="demo">Run demo</button>
+    <button id="finish" class="primary" hidden>Finish drive</button>
+    <a id="download" class="button" href="/api/drive.csv" hidden>Download results</a>
+  </div>
+</header>
+<p id="error" role="alert" hidden></p>
+
+<form id="setup">
+  <fieldset>
+    <legend>Planting layout</legend>
+    <label><input type="radio" name="layout" value="one" checked> One row, camera facing it</label>
+    <label><input type="radio" name="layout" value="two"> A row on each side of the buggy</label>
+  </fieldset>
+  <label id="spacing-field" hidden>Metres between plants
+    <input name="spacing" type="number" min="0.05" max="100" step="0.05" inputmode="decimal">
+    <span>Used to spot missing plants</span>
+  </label>
+</form>
+
+<main>
+  <div id="rows"></div>
+
+  <div id="below">
+    <section id="attention">
+      <h2>Needs attention</h2>
+      <p id="attention-empty"></p>
+      <ol id="attention-list"></ol>
+      <div id="detail" hidden>
+        <p id="detail-text"></p>
+        <button id="remove">Remove this spot</button>
+      </div>
+    </section>
+    <section id="camera">
+      <h2>Camera</h2>
+      <img id="video" alt="Live camera picture with each sapling outlined" hidden>
+      <p id="camera-text"></p>
+    </section>
+  </div>
+</main>
+<script src="/static/map.js"></script>
+</body>
+</html>

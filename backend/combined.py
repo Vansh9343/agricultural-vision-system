@@ -410,10 +410,6 @@ ANGLE_MAX = 120
 CONF_THRESHOLD = 0.5
 IOU_THRESHOLD = 0.45
 
-# Temporal smoothing parameters
-SMOOTHING_WINDOW = 5
-angle_history = []
-
 # Sapling numbering counters
 left_counter = 1  # Start with even for left side
 right_counter = 2  # Start with odd for right side
@@ -486,26 +482,6 @@ def calculate_orientation(keypoints):
         main_line = None
     
     return weighted_angle, main_line, segment_lines
-
-def apply_smoothing(new_angle):
-    """Apply temporal smoothing to angle measurements"""
-    global angle_history
-    
-    if new_angle is None:
-        return None
-        
-    angle_history.append(new_angle)
-    if len(angle_history) > SMOOTHING_WINDOW:
-        angle_history.pop(0)
-        
-    # Filter out None values
-    valid_angles = [a for a in angle_history if a is not None]
-    
-    if not valid_angles:
-        return None
-        
-    # Return median for robustness against outliers
-    return float(np.median(valid_angles))
 
 def classify_orientation(angle):
     """Classify sapling orientation based on angle"""
@@ -669,8 +645,8 @@ def run_sapling_detection():
                             # Calculate orientation with weighted segments
                             angle, main_line, segment_lines = calculate_orientation(kps)
                             
-                            # Apply temporal smoothing
-                            smoothed_angle = apply_smoothing(angle)
+                            # Use this plant's own angle. Averaging with earlier ones mixed different plants.
+                            smoothed_angle = angle
                             
                             # Classify orientation
                             classification = classify_orientation(smoothed_angle)

@@ -155,7 +155,9 @@ class Camera:
             self.tracked_run = self.drive.run
             self.rejoiner = Rejoiner()
         result = self.model.track(frame, persist=True, tracker="bytetrack.yaml",
-                                  conf=FOLLOW_CONFIDENCE, iou=IOU, verbose=False)[0]
+                                  conf=FOLLOW_CONFIDENCE, iou=IOU,
+                                  agnostic_nms=True,  # One plant can't be healthy and dry at once
+                                  verbose=False)[0]
         height, width = frame.shape[:2]
         # The demo simulates its own plants, so real sightings must stay out of it.
         recording = self.drive.source != "demo"

@@ -163,6 +163,9 @@ curl -X POST http://localhost:5000/api/position -H "Content-Type: application/js
 
 Each drive is saved in `data/drives/`. Anyone on the same Wi-Fi can open and control the page, so use your own hotspot. Run the tests with `pip install pytest`, then `python -m pytest tests`.
 
+### **🎯 Train on Your Own Saplings**
+Film, label, train and measure the detector on your own plants, including healthy or dry. Follow [training/README.md](training/README.md).
+
 ### **📱 Mobile App Setup**
 ```bash
 # Navigate to mobile app

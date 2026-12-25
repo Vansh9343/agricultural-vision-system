@@ -121,11 +121,22 @@ def test_spot_settles_after_the_buggy_passes(drive):
     assert drive.snapshot()["spots"][0]["settled"]
 
 
+def test_dry_goes_by_most_sightings_and_needs_attention(drive):
+    drive.start("camera")
+    for plant, dry in ((1, [True] * 4 + [False]), (2, [False] * 4 + [True]), (3, [None] * 5)):
+        for d in dry:
+            drive.observe(plant, "left", 90, 0.9, 0, d)
+    snapshot = drive.snapshot()
+    assert [s["health"] for s in snapshot["spots"]] == ["dry", "healthy", None]
+    assert (snapshot["dry"], snapshot["needs_attention"]) == (1, 1)
+    assert drive.to_csv().splitlines()[1].startswith("one,1,upright,0,dry")
+
+
 def test_demo_drive(drive):
     run_demo(drive, drive.start("demo", spacing_m=1.0), sleep=lambda _: None)
     snapshot = drive.snapshot()
     assert snapshot["state"] == "finished"
-    assert (snapshot["checked"], snapshot["needs_attention"]) == (10, 3)
+    assert (snapshot["checked"], snapshot["needs_attention"]) == (10, 4)
     assert [s["number"] for s in snapshot["spots"] if s["status"] == "empty"] == [6]
     assert drive.to_csv().splitlines()[1].endswith(",demo")
 

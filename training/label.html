@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Label saplings</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #1b211d; color: #f3f6f2; font: 16px/1.4 "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 16px; }
+  #name { font-weight: 600; }
+  #state { padding: 2px 10px; border-radius: 4px; background: #55605a; }
+  #state.done { background: #1f7a3d; }
+  #count { flex: 1; }
+  #hint { order: 1; flex: 1 0 100%; min-height: 1.4em; color: #ffd23f; }
+  button { min-height: 38px; padding: 0 14px; border: 1px solid #7d8a82; border-radius: 5px; background: #2b342f; color: inherit; font: inherit; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #ffd23f; }
+  #save { background: #1f7a3d; border-color: #1f7a3d; font-weight: 600; }
+  main { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+  canvas { cursor: crosshair; touch-action: none; }
+</style>
+<header>
+  <span id="name"></span><span id="state"></span><span id="count"></span>
+  <span id="hint" role="status"></span>
+  <button id="prev">← Back</button>
+  <button id="health">D: healthy / dry</button>
+  <button id="hidden">H: point hidden</button>
+  <button id="remove">Delete plant</button>
+  <button id="todo">Next unlabelled</button>
+  <button id="save">Enter: save, next</button>
+</header>
+<main><canvas id="view"></canvas></main>
+<script>
+const $ = id => document.getElementById(id);
+const canvas = $("view"), draw2d = canvas.getContext("2d");
+const COLORS = ["#4da3ff", "#ffe14d", "#5dff7a", "#ff6bf0"];  // top to bottom
+const GRAB = 11;
+let list = [], at = 0, image = new Image(), plants = [], picked = null, adding = null, drag = null;
+let changed = false, busy = false;
+
+async function api(url, options) {
+  const reply = await fetch(url, options);
+  const data = await reply.json();
+  if (!reply.ok) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+const url = name => name.split("/").map(encodeURIComponent).join("/");
+
+async function open(index) {
+  if (busy || !list[index]) return;
+  busy = true;
+  try {
+    const name = list[index].name;
+    const next = new Image();
+    next.src = "/picture/" + url(name);
+    const [data] = await Promise.all([api("/api/labels/" + url(name)), next.decode()]);
+    at = index; image = next; plants = data.plants; picked = plants.length ? 0 : null;
+    adding = drag = null; changed = false;
+    render();
+  } catch (error) { $("hint").textContent = error.message; }
+  finally { busy = false; }
+}
+
+async function save() {
+  if (adding !== null) { hint("Finish this plant's four points first, or press Esc."); return false; }
+  try {
+    await api("/api/labels/" + url(list[at].name), {
+      method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({plants})});
+    list[at].done = true; changed = false;
+    return true;
+  } catch (error) { hint("Not saved. " + error.message); return false; }
+}
+
+async function go(index) {  // Your corrections are kept, but untouched guesses are not.
+  if (busy) return;
+  if (adding !== null) cancelAdding();
+  if (changed && !(await save())) return;
+  await open(index);
+}
+async function saveNext() {
+  if (busy || !(await save())) return;
+  if (at + 1 < list.length) await open(at + 1);
+  else render();
+}
+function cancelAdding() { plants.splice(picked, 1); adding = null; picked = null; render(); }
+
+function hint(text) { $("hint").textContent = text; }
+function render() {
+  $("name").textContent = list[at].name;
+  $("state").textContent = list[at].done ? "saved" : "not saved";
+  $("state").className = list[at].done ? "done" : "";
+  $("count").textContent = `${list.filter(p => p.done).length} of ${list.length} labelled`;
+  const room = document.querySelector("main").getBoundingClientRect();
+  const scale = Math.min(room.width / image.naturalWidth, room.height / image.naturalHeight);
+  const ratio = devicePixelRatio || 1;
+  const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
+  canvas.style.width = w + "px"; canvas.style.height = h + "px";
+  canvas.width = w * ratio; canvas.height = h * ratio;
+  draw2d.setTransform(ratio, 0, 0, ratio, 0, 0);
+  draw2d.drawImage(image, 0, 0, w, h);
+  plants.forEach((plant, i) => {
+    const [x1, y1, x2, y2] = [plant.box[0] * w, plant.box[1] * h, plant.box[2] * w, plant.box[3] * h];
+    draw2d.lineWidth = i === picked ? 3 : 1.5;
+    draw2d.strokeStyle = plant.dry ? "#ff9b3d" : "#5dff7a";
+    draw2d.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    draw2d.font = "600 14px system-ui"; draw2d.fillStyle = draw2d.strokeStyle;
+    draw2d.fillText(plant.dry ? "dry" : "healthy", x1 + 4, y1 > 18 ? y1 - 6 : y1 + 16);
+    if (i === picked) for (const [x, y] of [[x1, y1], [x2, y1], [x1, y2], [x2, y2]]) draw2d.fillRect(x - 4, y - 4, 8, 8);
+    const seen = plant.points.filter(Boolean);
+    draw2d.beginPath(); draw2d.strokeStyle = "#fff"; draw2d.lineWidth = 1.5;
+    seen.forEach(([x, y], n) => n ? draw2d.lineTo(x * w, y * h) : draw2d.moveTo(x * w, y * h));
+    draw2d.stroke();
+    plant.points.forEach((point, n) => {
+      if (!point) return;
+      draw2d.beginPath(); draw2d.arc(point[0] * w, point[1] * h, 5, 0, 7);
+      draw2d.fillStyle = COLORS[n]; draw2d.fill(); draw2d.strokeStyle = "#000"; draw2d.lineWidth = 1; draw2d.stroke();
+      draw2d.fillStyle = "#fff"; draw2d.fillText(n + 1, point[0] * w + 8, point[1] * h + 5);
+    });
+  });
+  if (adding !== null) hint(`Click stem point ${adding + 1} of 4 (1 is the top, 4 is at the soil). H if you can't see it.`);
+  else if (picked === null) hint("Drag a box around a plant to add it, or click a plant to change it.");
+  else hint("Drag points or corners to fix them. Drag on empty space to add a plant.");
+}
+
+function spot(event) {
+  const r = canvas.getBoundingClientRect();
+  const clamp = v => Math.min(1, Math.max(0, v));
+  return [clamp((event.clientX - r.left) / r.width), clamp((event.clientY - r.top) / r.height)];
+}
+function near(a, b) {
+  return Math.hypot((a[0] - b[0]) * canvas.clientWidth, (a[1] - b[1]) * canvas.clientHeight) <= GRAB;
+}
+function addPoint(point) {
+  plants[picked].points[adding++] = point;
+  changed = true;
+  if (adding === 4) adding = null;
+  render();
+}
+
+canvas.addEventListener("pointerdown", event => {
+  if (busy || event.button) return;
+  const p = spot(event);
+  if (adding !== null) return addPoint(p);
+  canvas.setPointerCapture(event.pointerId);
+  const order = plants.map((_, i) => i).sort((a, b) => (b === picked) - (a === picked));
+  for (const i of order) {
+    const n = plants[i].points.findIndex(q => q && near(p, q));
+    if (n >= 0) { picked = i; drag = {point: n}; return render(); }
+  }
+  if (picked !== null) {
+    const box = plants[picked].box;
+    for (const x of [0, 2]) for (const y of [1, 3])
+      if (near(p, [box[x], box[y]])) { drag = {x, y}; return; }
+  }
+  drag = {from: p};
+});
+canvas.addEventListener("pointermove", event => {
+  if (!drag) return;
+  const p = spot(event);
+  if ("point" in drag) { plants[picked].points[drag.point] = p; changed = true; }
+  else if ("x" in drag) { plants[picked].box[drag.x] = p[0]; plants[picked].box[drag.y] = p[1]; changed = true; }
+  else drag.to = p;
+  render();
+  if (drag.to) {
+    const [a, b] = [drag.from, drag.to], w = canvas.clientWidth, h = canvas.clientHeight;
+    draw2d.strokeStyle = "#fff"; draw2d.strokeRect(a[0] * w, a[1] * h, (b[0] - a[0]) * w, (b[1] - a[1]) * h);
+  }
+});
+canvas.addEventListener("pointerup", event => {
+  if (!drag) return;
+  const {from} = drag, p = spot(event);
+  const box = plants[picked]?.box;
+  drag = null;
+  if (box) plants[picked].box = [Math.min(box[0], box[2]), Math.min(box[1], box[3]), Math.max(box[0], box[2]), Math.max(box[1], box[3])];
+  if (from && !near(from, p)) {
+    plants.push({dry: false, points: [null, null, null, null],
+      box: [Math.min(from[0], p[0]), Math.min(from[1], p[1]), Math.max(from[0], p[0]), Math.max(from[1], p[1])]});
+    picked = plants.length - 1; adding = 0; changed = true;
+  } else if (from) {
+    const inside = plants.map((_, i) => i).filter(i => {
+      const b = plants[i].box; return p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3];
+    });
+    picked = inside.length ? inside[(inside.indexOf(picked) + 1) % inside.length] : null;
+  }
+  render();
+});
+
+function toggleHealth() { if (picked !== null) { plants[picked].dry = !plants[picked].dry; changed = true; render(); } }
+function hidePoint() { if (adding !== null) addPoint(null); else hint("Use H while placing a new plant's points."); }
+function removePlant() {
+  if (picked === null) return;
+  plants.splice(picked, 1); picked = null; adding = null; changed = true; render();
+}
+function nextTodo() {
+  const later = list.findIndex((p, i) => i > at && !p.done);
+  const any = later >= 0 ? later : list.findIndex((p, i) => i !== at && !p.done);
+  any >= 0 ? go(any) : hint("Every other picture is labelled.");
+}
+$("prev").onclick = () => go(at - 1);
+$("health").onclick = toggleHealth;
+$("hidden").onclick = hidePoint;
+$("remove").onclick = removePlant;
+$("todo").onclick = nextTodo;
+$("save").onclick = saveNext;
+addEventListener("keydown", event => {
+  const keys = {Enter: saveNext, ArrowLeft: () => go(at - 1), ArrowRight: () => go(at + 1), d: toggleHealth,
+    h: hidePoint, Delete: removePlant, Backspace: removePlant, Escape: () => adding !== null && cancelAdding()};
+  const act = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+  if (act && !event.ctrlKey && !event.metaKey) { event.preventDefault(); act(); }
+});
+addEventListener("resize", () => list.length && render());
+
+api("/api/pictures").then(data => {
+  list = data;
+  const first = list.findIndex(p => !p.done);
+  return open(first >= 0 ? first : 0);
+}).catch(error => hint(error.message));
+</script>
+</html>

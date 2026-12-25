@@ -3,6 +3,7 @@
     python backend/live_map.py                       built-in or USB camera
     python backend/live_map.py --camera 1            second camera
     python backend/live_map.py --camera drive.mp4    recorded drive
+    python backend/live_map.py --model models/field.pt   your newly trained model
     python backend/live_map.py --no-camera           demo only
 """
 
@@ -113,6 +114,7 @@ def main():
     parser = argparse.ArgumentParser(description="Live sapling map")
     parser.add_argument("--camera", default="0",
                         help="camera number, stream address or video file (default 0)")
+    parser.add_argument("--model", default=MODEL_PATH, help="detection model (default best1.pt)")
     parser.add_argument("--no-camera", action="store_true", help="demo only")
     parser.add_argument("--port", type=int, default=5000)
     args = parser.parse_args()
@@ -121,7 +123,7 @@ def main():
     camera = None
     if not args.no_camera:
         from camera import Camera
-        camera = Camera(args.camera, MODEL_PATH, drive)
+        camera = Camera(args.camera, args.model, drive)
         camera.start()
 
     print(f"On this computer: http://localhost:{args.port}")

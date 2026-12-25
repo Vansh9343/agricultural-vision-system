@@ -10,11 +10,19 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const spotName = s => (ROW_NAMES[s.row] ? `${ROW_NAMES[s.row]}, spot ` : "Spot ") + s.number;
 
 function result(spot) {
+  if (spot.health !== "dry") return tilt(spot);
+  return spot.status === "tilted" ? `${tilt(spot)}, dry` : "Dry";
+}
+
+function tilt(spot) {
   if (spot.status === "upright") return "Upright";
   if (spot.status === "tilted") return `Tilted ${lean(spot)}°`;
   if (spot.status === "empty") return "No plant";
   return spot.settled ? "Unclear" : "Checking";
 }
+
+// Tilt decides the colour first, because a tilted plant can be put right on the spot.
+const mark = spot => spot.health === "dry" && spot.status !== "tilted" ? "dry" : spot.status;
 
 function place(spot) {
   const parts = [];
@@ -29,17 +37,21 @@ const SIGNS = {
   unclear: '<path class="badge-sign" d="M-5 0h10"/>',
 };
 
+const LEAVES = "M60 78C40 80 28 70 24 56c18-2 32 6 36 22zM60 66c20 0 32-10 35-25-18-1-31 9-35 25zM60 42C48 36 46 22 56 10c12 8 13 22 4 32z";
+const DRY_LEAVES = "M60 70C44 66 34 78 33 98c14-3 24-12 27-28zM60 58c16-4 26 8 27 28-14-3-24-12-27-28zM60 38C50 32 40 38 38 54c12 1 20-5 22-16z";
+
 function drawing(spot) {
-  const sign = SIGNS[spot.status] || SIGNS.attention;
+  const sign = (spot.health !== "dry" && SIGNS[spot.status]) || SIGNS.attention;
   const badge = `<g transform="translate(60 122)"><circle class="badge" r="13"/>${sign}</g>`;
   if (spot.status === "empty") {
     return `<svg viewBox="0 0 120 130" preserveAspectRatio="xMidYMax" aria-hidden="true"><ellipse class="pit" cx="60" cy="122" rx="38" ry="14"/>${badge}</svg>`;
   }
   // Clamped so a plant lying flat still shows above the soil.
   const turn = spot.angle === null ? 0 : Math.max(-80, Math.min(80, spot.angle - 90));
+  const leaves = spot.health === "dry" ? DRY_LEAVES : LEAVES;
   return `<svg viewBox="0 0 120 130" preserveAspectRatio="xMidYMax" aria-hidden="true"><g class="stem" style="transform:rotate(${turn}deg)">
     <line x1="60" y1="122" x2="60" y2="36"/>
-    <path d="M60 78C40 80 28 70 24 56c18-2 32 6 36 22zM60 66c20 0 32-10 35-25-18-1-31 9-35 25zM60 42C48 36 46 22 56 10c12 8 13 22 4 32z"/>
+    <path d="${leaves}"/>
   </g>${badge}</svg>`;
 }
 
@@ -56,7 +68,7 @@ function drawRows() {
     const spots = drive.spots.filter(s => s.row === row).map(s => {
       const fresh = seen.has(s.id) ? "" : " new";
       seen.add(s.id);
-      return `<li class="spot ${s.status}${fresh}" aria-current="${s.id === selected}">
+      return `<li class="spot ${mark(s)}${fresh}" aria-current="${s.id === selected}">
         <button data-spot="${s.id}" aria-label="${spotName(s)}, ${result(s)}">${drawing(s)}
         <b>${s.number}</b><span class="label">${result(s)}</span></button></li>`;
     }).join("");
@@ -85,12 +97,12 @@ function drawText() {
   $("download").hidden = driving || !checked;
   $("spacing-field").hidden = drive.distance_m === null || drive.source === "demo";
 
-  const list = drive.spots.filter(s => ["tilted", "empty"].includes(s.status) || (s.status === "unclear" && s.settled));
+  const list = drive.spots.filter(s => ["tilted", "empty"].includes(s.status) || s.health === "dry" || (s.status === "unclear" && s.settled));
   $("attention-list").innerHTML = list.map(s =>
-    `<li class="${s.status}"><button data-spot="${s.id}"><b>${spotName(s)}</b><span>${result(s)}${place(s) ? `, ${place(s)}` : ""}</span></button></li>`).join("");
+    `<li class="${mark(s)}"><button data-spot="${s.id}"><b>${spotName(s)}</b><span>${result(s)}${place(s) ? `, ${place(s)}` : ""}</span></button></li>`).join("");
   $("attention-empty").textContent = list.length ? "" :
     unclear ? "Nothing so far. Some plants are still being checked." :
-    checked ? "Nothing so far. Every plant checked is upright." : "Tilted plants and empty spots will be listed here.";
+    checked ? "Nothing so far. Every plant checked is upright." : "Tilted plants, dry plants and empty spots will be listed here.";
 
   const spot = drive.spots.find(s => s.id === selected);
   $("detail").hidden = !spot;

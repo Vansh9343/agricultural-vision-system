@@ -7,6 +7,7 @@
   --soil: #5a3d2b;
   --leaf: #1f7a3d;
   --alert: #c8321f;
+  --dry: #8a5400;
   --unclear: #5c6670;
   --ink: #14251b;
   --paper: #ffffff;
@@ -55,7 +56,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .spot b { margin-top: 4px; font-size: 22px; line-height: 1.1; }
 .spot .label { font-size: 16px; font-weight: 500; line-height: 1.2; }
 .spot[aria-current=true] button { box-shadow: inset 0 -6px #ffd23f; }
-.upright { --mark: var(--leaf); } .tilted, .empty { --mark: var(--alert); } .unclear { --mark: var(--unclear); }
+.upright { --mark: var(--leaf); } .tilted, .empty { --mark: var(--alert); } .dry { --mark: var(--dry); } .unclear { --mark: var(--unclear); }
 .stem path { fill: var(--mark); stroke: none; } .stem line { stroke: var(--mark); stroke-width: 6; stroke-linecap: round; }
 .pit { fill: var(--sky); stroke: var(--alert); stroke-width: 4; stroke-dasharray: 8 6; }
 .badge { fill: var(--mark); stroke: #fff; stroke-width: 2.5; }
@@ -67,6 +68,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 #attention-list li + li { border-top: 1px solid #c4cdc7; }
 #attention-list button { width: 100%; border: 0; border-radius: 0; background: none; padding: 12px 0; font-size: inherit; font-weight: 500; line-height: 1.3; text-align: left; gap: 14px; }
 #attention-list b { color: var(--alert); min-width: 9ch; }
+#attention-list .dry b { color: var(--dry); }
 #attention-list .unclear b { color: var(--unclear); }
 #detail { margin-top: 20px; padding: 16px; background: #eef2ef; }
 #detail button { margin-top: 12px; }

@@ -4,15 +4,16 @@ You film, mark the plants in your browser, leave training overnight, then measur
 
 ## 1. Set up the training computer (once)
 
-Use Python 3.10 to 3.13. Plain `pip install torch` on Windows has no GPU support, so install PyTorch first, from its GPU address:
+Use Python 3.10 to 3.13. Plain `pip install torch` on Windows has no GPU support, and pip keeps that version if it is already there. So remove it, then install PyTorch from its GPU address. Run this inside the project folder:
 
 ```bash
+pip uninstall -y torch torchvision
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 pip install -r requirements.txt
 python -c "import torch; print(torch.cuda.is_available())"
 ```
 
-The last line must print `True`. If it doesn't, update the NVIDIA driver. For an older card (GTX 10 series or earlier), use `cu126` in place of `cu130`. The current list is on [pytorch.org](https://pytorch.org/get-started/locally/).
+The last line must print `True`. If it prints `False`, run all four commands again in order, then update the NVIDIA driver. For an older card (GTX 10 series or earlier), use `cu126` in place of `cu130`. The current list is on [pytorch.org](https://pytorch.org/get-started/locally/).
 
 ## 2. Set out the plants
 

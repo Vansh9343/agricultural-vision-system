@@ -127,7 +127,7 @@ Lean towards or away from the camera can't be seen from the side, so tilt these 
 python backend/live_map.py --model models/field.pt
 ```
 
-The map uses the new model to find plants and measure tilt. It doesn't show healthy or dry yet.
+The map now also marks dry plants in brown and lists them under **Needs attention**. With the old model it shows tilt only.
 
 ## Public photos
 

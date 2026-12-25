@@ -7,6 +7,7 @@ SPEED_M_S = 0.7
 STEP_SECONDS = 0.1
 # Stem angle at each planting spot, 90 is upright. None is a spot with no plant.
 PLANTS = (88, 94, 85, 134, 91, None, 97, 86, 47, 92)
+DRY = (7,)  # Planting spots with a dry plant
 
 
 def run_demo(drive, run, sleep=time.sleep):
@@ -19,7 +20,7 @@ def run_demo(drive, run, sleep=time.sleep):
         in_view = 0.2 < distance / SPACING_M - spot < 0.8
         if in_view and PLANTS[spot] is not None:
             wobble = (int(now / STEP_SECONDS) % 3 - 1) * 1.5
-            drive.observe(spot, "left", PLANTS[spot] + wobble, 0.9, now)
+            drive.observe(spot, "left", PLANTS[spot] + wobble, 0.9, now, dry=spot in DRY)
         drive.settle(now)
         sleep(STEP_SECONDS)
         now += STEP_SECONDS

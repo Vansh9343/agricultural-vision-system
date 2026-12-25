@@ -17,7 +17,7 @@ MIN_SIGHTINGS = 3
 SETTLE_SECONDS = 1.5
 
 NEEDS_ATTENTION = ("tilted", "empty")
-CSV_FIELDS = ("row", "number", "status", "lean_degrees", "confidence",
+CSV_FIELDS = ("row", "number", "status", "lean_degrees", "health", "confidence",
               "distance_m", "lat", "lon", "seen_at", "source")
 
 
@@ -69,18 +69,24 @@ class Drive:
         with self.lock:
             self.position = {"distance_m": distance_m, "lat": lat, "lon": lon}
 
-    def observe(self, plant_id, side, angle, confidence, now):
-        """Record one sighting. angle is None when the stem could not be read."""
+    def observe(self, plant_id, side, angle, confidence, now, dry=None):
+        """Record one sighting.
+
+        angle is None when the stem could not be read, and dry is None when the
+        model can't tell healthy from dry.
+        """
         with self.lock:
             if self.state != "driving":
                 return
             plant = self.plants.setdefault(
-                plant_id, {"sightings": 0, "angles": [], "confidence": 0.0, "spot": None})
+                plant_id, {"sightings": 0, "angles": [], "dry": [], "confidence": 0.0, "spot": None})
             plant["sightings"] += 1
             plant["last_seen"] = now
             plant["confidence"] = max(plant["confidence"], confidence)
             if angle is not None:
                 plant["angles"].append(angle)
+            if dry is not None:
+                plant["dry"].append(dry)
             if plant["sightings"] < MIN_SIGHTINGS:
                 return
             if plant["spot"] is None:
@@ -88,6 +94,10 @@ class Drive:
             spot = plant["spot"]
             spot["settled"] = False
             spot["confidence"] = round(plant["confidence"], 2)
+            if plant["dry"]:
+                # One odd frame must not decide, so go with most of the sightings.
+                mostly_dry = sum(plant["dry"]) * 2 > len(plant["dry"])
+                spot["health"] = "dry" if mostly_dry else "healthy"
             # A stem that is only readable now and then gives a chance angle, so
             # most sightings must agree that it can be read.
             readable = len(plant["angles"])
@@ -142,7 +152,7 @@ class Drive:
             self._add_spot(row, "empty", distance_m=at, settled=True)
 
     def _add_spot(self, row, status, distance_m=None, lat=None, lon=None, settled=False):
-        spot = {"id": self.next_id, "row": row, "status": status, "angle": None,
+        spot = {"id": self.next_id, "row": row, "status": status, "angle": None, "health": None,
                 "confidence": None, "distance_m": distance_m, "lat": lat, "lon": lon,
                 "seen_at": datetime.now().isoformat(timespec="seconds"), "settled": settled}
         self.next_id += 1
@@ -164,7 +174,9 @@ class Drive:
                 "started_at": self.started_at and self.started_at.isoformat(timespec="seconds"),
                 "distance_m": self.position["distance_m"],
                 "checked": len(spots),
-                "needs_attention": sum(s in NEEDS_ATTENTION for s in status),
+                "needs_attention": sum(
+                    s["status"] in NEEDS_ATTENTION or s["health"] == "dry" for s in spots),
+                "dry": sum(s["health"] == "dry" for s in spots),
                 "unclear": status.count("unclear"),
                 "spots": spots,
             }

@@ -17,7 +17,7 @@ IOU = 0.45
 REJOIN_SECONDS = 0.5
 RETRY_SECONDS = 2
 
-GREEN, RED, GREY = (61, 122, 31), (31, 50, 200), (120, 120, 120)  # BGR
+GREEN, RED, GREY, BROWN = (61, 122, 31), (31, 50, 200), (120, 120, 120), (0, 84, 138)  # BGR
 
 
 class LatestFrame:
@@ -164,17 +164,20 @@ class Camera:
         if result.boxes.id is not None:
             ids, boxes = result.boxes.id.int().tolist(), result.boxes.xyxy.tolist()
             plant_ids = self.rejoiner.resolve(dict(zip(ids, boxes)), now)
-            for track_id, box, confidence, keypoints in zip(
-                    ids, boxes, result.boxes.conf.tolist(), result.keypoints.xy.tolist()):
+            knows_dry = "dry" in result.names.values()  # best1.pt only knows "sapling"
+            for track_id, box, confidence, keypoints, kind in zip(
+                    ids, boxes, result.boxes.conf.tolist(), result.keypoints.xy.tolist(),
+                    result.boxes.cls.tolist()):
                 if confidence < CONFIDENCE:
                     continue
                 # A plant cut off by the side of the picture gives a wrong angle.
                 cut_off = box[0] <= 2 or box[2] >= width - 2
                 angle = None if cut_off else stem_angle(keypoints, box)
+                dry = result.names[int(kind)] == "dry" if knows_dry else None
                 side = "left" if (box[0] + box[2]) / 2 < width / 2 else "right"
                 if recording and not cut_off:
-                    self.drive.observe(plant_ids[track_id], side, angle, confidence, now)
-                self._draw(frame, box, keypoints, angle)
+                    self.drive.observe(plant_ids[track_id], side, angle, confidence, now, dry)
+                self._draw(frame, box, keypoints, angle, dry)
         if recording:
             self.drive.settle(now)
         ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
@@ -184,16 +187,20 @@ class Camera:
                 self.new_jpeg.notify_all()
 
     @staticmethod
-    def _draw(frame, box, keypoints, angle):
-        color = GREY if angle is None else GREEN if is_upright(angle) else RED
+    def _draw(frame, box, keypoints, angle, dry):
+        tilted = angle is not None and not is_upright(angle)
+        color = RED if tilted else BROWN if dry else GREY if angle is None else GREEN
         x1, y1, x2, y2 = map(int, box)
         cv2.rectangle(frame, (x1, y1), (x2, y2), color, 3)
         if angle is not None:
             points = [(int(x), int(y)) for x, y in keypoints if (x, y) != (0, 0)]
             for a, b in zip(points, points[1:]):
                 cv2.line(frame, a, b, (255, 255, 255), 3)
-            cv2.putText(frame, f"{abs(angle - 90):.0f} deg", (x1, max(22, y1 - 8)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2)
+        words = [f"{abs(angle - 90):.0f} deg"] if angle is not None else []
+        if dry:
+            words.append("dry")
+        cv2.putText(frame, " ".join(words), (x1, max(22, y1 - 8)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2)
 
     def stream(self):
         while True:

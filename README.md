@@ -141,7 +141,7 @@ python backend/combined.py
 ```
 
 ### **🗺️ Live Sapling Map**
-Drive past a row and watch each sapling appear in the browser, green if upright and red if it needs attention.
+Drive past a row and watch each sapling appear in the browser, green if upright, red if tilted or missing, and brown if dry.
 
 ```bash
 python backend/live_map.py                      # built-in or USB camera
@@ -153,6 +153,7 @@ python backend/live_map.py --no-camera          # demo only, no model needed
 Open the address it prints on any phone, tablet or laptop on the same Wi-Fi. A phone hotspot works, and no internet is needed. **Run demo** plays a simulated drive, which is always labelled as demo data.
 
 - **Upright** means within 30° of vertical in the camera picture, so mount the camera level and facing the plants from the side.
+- **Dry** needs a model trained on your own dry plants. See [training/README.md](training/README.md).
 - **Unclear** means the plant was seen but its stem could not be read reliably. Check it by hand.
 - **Missing plants** are only found when the buggy reports its distance. Send it from a wheel sensor or GPS script, then fill in the metres between plants on the page:
 

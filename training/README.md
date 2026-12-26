@@ -1,6 +1,6 @@
 # Teach the detector your own saplings
 
-You film, mark the plants in your browser, leave training overnight, then measure the result on a place the model has never seen. No planted field is needed: potted seedlings in a row work.
+You film, mark the plants in your browser, leave training overnight, then measure the result on a place the model has never seen. No planted field is needed: nursery rows and a few potted seedlings work.
 
 ## 1. Set up the training computer (once)
 
@@ -15,12 +15,14 @@ python -c "import torch; print(torch.cuda.is_available())"
 
 The last line must print `True`. If it prints `False`, run all four commands again in order, then update the NVIDIA driver. For an older card (GTX 10 series or earlier), use `cu126` in place of `cu130`. The current list is on [pytorch.org](https://pytorch.org/get-started/locally/).
 
-## 2. Set out the plants
+## 2. Find the plants
 
-- Buy 20 to 30 seedlings from a nursery: tomato, chilli or brinjal, whichever the demo will use.
-- Stand about 10 in a row, in soil. Hide the pots, or sink them, if the demo plants won't be in pots.
-- Leave 5 or 6 unwatered, and film them each day as they dry out.
-- Between clips, tilt some plants, take some out, and change their order.
+You don't need to buy many. The model needs to see many different plants, not own them.
+
+- **Film at nurseries.** Ask first, then film their rows of the crops your demo will use, such as tomato, brinjal and chilli. Ask to film wilted or dried plants too, as nurseries often have some.
+- **Buy one or two of each crop.** Use them for what a nursery won't let you do: tilt them, film them in new places, and rehearse. If you have two of a crop, leave one unwatered and film it each day as it dries.
+- **Plant them in soil, or hide the pots,** if the demo plants won't be in pots.
+- **Between clips,** change the tilt, order and background.
 
 ## 3. Film
 
@@ -37,14 +39,14 @@ Put the clips in one folder per place. The folder names matter:
 
 ```
 data/field/clips/
+    nursery/              used for training
     terrace/              used for training
-    college_garden/       used for training
     no_saplings/          no saplings anywhere in these clips
-    test_park/            starts with "test": never trained on
+    test_nursery_2/       starts with "test": never trained on
     test_no_saplings/     a different place with no saplings
 ```
 
-**Keep the test honest.** Film the test place somewhere else, with 5 or 6 seedlings that appear in no other clip. If the model has already seen those plants, the score means nothing.
+**Keep the test honest.** Film the test place somewhere else, such as a second nursery, with plants that appear in no other clip. If the model has already seen those plants, the score means nothing.
 
 Then take the still pictures out of the clips, two for each second:
 
@@ -111,7 +113,7 @@ python training/test_model.py
 
 This compares the old and new models on your test places: saplings found, false alarms, healthy or dry, tilt and speed. It uses the live map's own limits.
 
-For true tilt accuracy, take photos of 20 plants, one plant in each, with the camera level and side-on. Measure each lean with a protractor and end the file name with it, such as `plant07_25.jpg` for 25°. Put them in `data/field/protractor/` and run:
+For true tilt accuracy, take 20 photos, one plant in each, with the camera level and side-on. You can use the same few plants, tilted differently each time. Measure each lean with a protractor and end the file name with it, such as `plant07_25.jpg` for 25°. Put them in `data/field/protractor/` and run:
 
 ```bash
 python training/test_model.py --protractor

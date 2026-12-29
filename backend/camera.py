@@ -116,6 +116,11 @@ class Camera:
             self._set("error", f"Camera {self.source} did not open. Check the cable, "
                                "and close other apps that use the camera.")
             return
+        if isinstance(self.source, int):
+            # Webcams start at 640x480, which is less sharp and a different shape
+            # from the training clips. One that can't do this keeps its own size.
+            capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+            capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
         frames = LatestFrame(capture)
         try:
             while (frame := frames.read()) is not None:

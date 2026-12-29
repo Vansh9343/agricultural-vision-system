@@ -1,11 +1,13 @@
 import os
 import sys
 
+import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
-from camera import Rejoiner
+import camera
+from camera import Camera, Rejoiner
 from demo import run_demo
 from drive import Drive
 from live_map import create_app
@@ -130,6 +132,30 @@ def test_dry_goes_by_most_sightings_and_needs_attention(drive):
     assert [s["health"] for s in snapshot["spots"]] == ["dry", "healthy", None]
     assert (snapshot["dry"], snapshot["needs_attention"]) == (1, 1)
     assert drive.to_csv().splitlines()[1].startswith("one,1,upright,0,dry")
+
+
+def test_webcam_is_asked_for_a_wide_picture(monkeypatch, drive):
+    class Webcam:
+        size = {camera.cv2.CAP_PROP_FRAME_WIDTH: 640, camera.cv2.CAP_PROP_FRAME_HEIGHT: 480}
+        reads = 0
+
+        def __init__(self, source): pass
+        def isOpened(self): return True
+        def set(self, name, value): self.size[name] = value
+        def release(self): pass
+
+        def read(self):
+            self.reads += 1
+            return self.reads < 3, np.zeros((*list(self.size.values())[::-1], 3), np.uint8)
+
+    monkeypatch.setattr(camera.cv2, "VideoCapture", Webcam)
+    shapes = []
+    cam = Camera("1", "unused.pt", drive)
+    cam.process = lambda frame, now: shapes.append(frame.shape)
+    cam._run_live()
+    assert set(shapes) <= {(720, 1280, 3)}
+    assert Webcam.size == {camera.cv2.CAP_PROP_FRAME_WIDTH: 1280,
+                           camera.cv2.CAP_PROP_FRAME_HEIGHT: 720}
 
 
 def test_demo_drive(drive):

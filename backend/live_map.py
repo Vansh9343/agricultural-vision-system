@@ -2,7 +2,6 @@
 
     python backend/live_map.py                       built-in or USB camera
     python backend/live_map.py --camera 1            second camera
-    python backend/live_map.py --camera realsense    Intel RealSense, such as the D455
     python backend/live_map.py --camera drive.mp4    recorded drive
     python backend/live_map.py --model models/field.pt   your newly trained model
     python backend/live_map.py --no-camera           demo only
@@ -114,7 +113,7 @@ def network_address():
 def main():
     parser = argparse.ArgumentParser(description="Live sapling map")
     parser.add_argument("--camera", default="0",
-                        help="camera number, realsense, stream address or video file (default 0)")
+                        help="camera number, stream address or video file (default 0)")
     parser.add_argument("--model", default=MODEL_PATH, help="detection model (default best1.pt)")
     parser.add_argument("--no-camera", action="store_true", help="demo only")
     parser.add_argument("--port", type=int, default=5000)

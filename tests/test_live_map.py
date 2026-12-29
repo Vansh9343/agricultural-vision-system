@@ -1,14 +1,11 @@
 import os
 import sys
-from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
-import camera
-from camera import Camera, Rejoiner
+from camera import Rejoiner
 from demo import run_demo
 from drive import Drive
 from live_map import create_app
@@ -133,35 +130,6 @@ def test_dry_goes_by_most_sightings_and_needs_attention(drive):
     assert [s["health"] for s in snapshot["spots"]] == ["dry", "healthy", None]
     assert (snapshot["dry"], snapshot["needs_attention"]) == (1, 1)
     assert drive.to_csv().splitlines()[1].startswith("one,1,upright,0,dry")
-
-
-def test_realsense_uses_only_the_colour_stream(monkeypatch):
-    picture = np.full((720, 1280, 3), 7, np.uint8)
-    streams, stopped = [], []
-
-    class Pipeline:
-        def start(self, config): pass
-        def stop(self): stopped.append(True)
-        def try_wait_for_frames(self, timeout):
-            color = SimpleNamespace(get_data=lambda: picture)
-            return True, SimpleNamespace(get_color_frame=lambda: color)
-
-    fake = SimpleNamespace(
-        pipeline=Pipeline, stream=SimpleNamespace(color="color"), format=SimpleNamespace(bgr8="bgr8"),
-        config=lambda: SimpleNamespace(enable_stream=lambda *args: streams.append(args)))
-    monkeypatch.setitem(sys.modules, "pyrealsense2", fake)
-    capture = camera.RealSenseColor()
-    ok, frame = capture.read()
-    capture.release()
-    assert ok and (frame == picture).all() and frame is not picture
-    assert streams == [("color", 1280, 720, "bgr8", 30)] and stopped
-
-
-def test_missing_realsense_library_is_explained(monkeypatch, drive):
-    monkeypatch.setitem(sys.modules, "pyrealsense2", None)
-    cam = Camera("realsense", "unused.pt", drive)
-    cam._run_live()
-    assert cam.status == "error" and "pip install pyrealsense2" in cam.message
 
 
 def test_demo_drive(drive):

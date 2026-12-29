@@ -129,8 +129,6 @@ Lean towards or away from the camera can't be seen from the side, so tilt these 
 python backend/live_map.py --model models/field.pt
 ```
 
-With an Intel RealSense, such as the D455, run `pip install pyrealsense2` once and add `--camera realsense`. A camera number may open its depth or infrared picture instead.
-
 The map now also marks dry plants in brown and lists them under **Needs attention**. With the old model it shows tilt only.
 
 ## Public photos

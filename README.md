@@ -146,7 +146,6 @@ Drive past a row and watch each sapling appear in the browser, green if upright,
 ```bash
 python backend/live_map.py                      # built-in or USB camera
 python backend/live_map.py --camera 1           # second camera
-python backend/live_map.py --camera realsense   # Intel RealSense, after: pip install pyrealsense2
 python backend/live_map.py --camera drive.mp4   # recorded drive
 python backend/live_map.py --no-camera          # demo only, no model needed
 ```

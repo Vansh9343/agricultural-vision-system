@@ -6,6 +6,7 @@ import threading
 import time
 
 import cv2
+import numpy as np
 
 from stem import is_upright, stem_angle
 
@@ -18,6 +19,37 @@ REJOIN_SECONDS = 0.5
 RETRY_SECONDS = 2
 
 GREEN, RED, GREY, BROWN = (61, 122, 31), (31, 50, 200), (120, 120, 120), (0, 84, 138)  # BGR
+
+
+class RealSenseColor:
+    """The colour picture of an Intel RealSense, used like cv2.VideoCapture.
+
+    Windows lists a RealSense as several cameras, and a camera number can open
+    its depth or infrared picture instead.
+    """
+
+    def __init__(self):
+        try:
+            import pyrealsense2 as rs
+        except ImportError:
+            raise RuntimeError("Run pip install pyrealsense2 to use a RealSense camera.") from None
+        self.pipeline = rs.pipeline()
+        config = rs.config()
+        config.enable_stream(rs.stream.color, 1280, 720, rs.format.bgr8, 30)
+        try:
+            self.pipeline.start(config)
+        except RuntimeError as error:
+            raise RuntimeError(f"The RealSense did not open ({error}). Use its USB 3 cable in a "
+                               "USB 3 port, and close other apps that use the camera.") from None
+
+    def read(self):
+        ok, frames = self.pipeline.try_wait_for_frames(5000)
+        color = frames.get_color_frame() if ok else None
+        # Copied, because the camera reuses its own memory for later pictures.
+        return (True, np.array(color.get_data())) if color else (False, None)
+
+    def release(self):
+        self.pipeline.stop()
 
 
 class LatestFrame:
@@ -111,8 +143,15 @@ class Camera:
         self.status, self.message = status, message
 
     def _run_live(self):
-        capture = cv2.VideoCapture(self.source)
-        if not capture.isOpened():
+        if self.source == "realsense":
+            try:
+                capture = RealSenseColor()
+            except RuntimeError as error:
+                self._set("error", str(error))
+                return
+        else:
+            capture = cv2.VideoCapture(self.source)
+        if self.source != "realsense" and not capture.isOpened():
             self._set("error", f"Camera {self.source} did not open. Check the cable, "
                                "and close other apps that use the camera.")
             return

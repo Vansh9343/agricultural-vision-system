@@ -131,7 +131,7 @@ def test_dry_goes_by_most_sightings_and_needs_attention(drive):
     snapshot = drive.snapshot()
     assert [s["health"] for s in snapshot["spots"]] == ["dry", "healthy", None]
     assert (snapshot["dry"], snapshot["needs_attention"]) == (1, 1)
-    assert drive.to_csv().splitlines()[1].startswith("one,1,upright,0,dry")
+    assert drive.to_csv().splitlines()[1].startswith("one,1,,upright,0,dry")
 
 
 def test_webcam_is_asked_for_a_wide_picture(monkeypatch, drive):
@@ -181,3 +181,14 @@ def test_web_api(drive):
     assert (spot["distance_m"], spot["lat"]) == (2, 18.5)
     assert web.delete(f"/api/spots/{spot['id']}").status_code == 200
     assert web.delete(f"/api/spots/{spot['id']}").status_code == 404
+
+
+def test_crop_is_named_by_most_sightings(drive):
+    drive.start("camera")
+    for name in ("chilli", "tomato", "chilli", "chilli"):
+        drive.observe(1, "left", 90, 0.9, 0, crop=(name, 0.9))
+    for name in ("chilli", "tomato") * 3:
+        drive.observe(2, "left", 90, 0.9, 0, crop=(name, 0.9))
+    see(drive, 3, 90)
+    assert [s["crop"] for s in drive.snapshot()["spots"]] == ["chilli", None, None]
+    assert "1,chilli,upright" in drive.to_csv()

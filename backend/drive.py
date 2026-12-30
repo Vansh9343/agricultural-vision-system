@@ -17,11 +17,13 @@ MIN_SIGHTINGS = 3
 # A missed spot is only marked between plants seen this often, because a plant the
 # model picks up late would look like a gap at first.
 GAP_SIGHTINGS = 10
+# A crop is named once it has at least this share of the votes.
+CROP_SHARE = 0.6
 # A plant's result is settled once it has been out of view for this long.
 SETTLE_SECONDS = 1.5
 
 NEEDS_ATTENTION = ("tilted", "empty")
-CSV_FIELDS = ("row", "number", "status", "lean_degrees", "health", "confidence",
+CSV_FIELDS = ("row", "number", "crop", "status", "lean_degrees", "health", "confidence",
               "distance_m", "lat", "lon", "seen_at", "source")
 
 
@@ -76,17 +78,18 @@ class Drive:
         with self.lock:
             self.position = {"distance_m": distance_m, "lat": lat, "lon": lon}
 
-    def observe(self, plant_id, side, angle, confidence, now, dry=None):
+    def observe(self, plant_id, side, angle, confidence, now, dry=None, crop=None):
         """Record one sighting.
 
         angle is None when the stem could not be read, and dry is None when the
-        model can't tell healthy from dry.
+        model can't tell healthy from dry. crop is (name, confidence), if known.
         """
         with self.lock:
             if self.state != "driving":
                 return
             plant = self.plants.setdefault(
-                plant_id, {"sightings": 0, "angles": [], "dry": [], "confidence": 0.0, "spot": None})
+                plant_id, {"sightings": 0, "angles": [], "dry": [], "crops": {},
+                           "confidence": 0.0, "spot": None})
             plant["sightings"] += 1
             plant["last_seen"] = now
             plant["confidence"] = max(plant["confidence"], confidence)
@@ -94,6 +97,9 @@ class Drive:
                 plant["angles"].append(angle)
             if dry is not None:
                 plant["dry"].append(dry)
+            if crop:
+                name, sure = crop
+                plant["crops"][name] = plant["crops"].get(name, 0) + sure
             if plant["sightings"] < MIN_SIGHTINGS:
                 return
             if plant["spot"] is None:
@@ -105,6 +111,10 @@ class Drive:
                 # One odd frame must not decide, so go with most of the sightings.
                 mostly_dry = sum(plant["dry"]) * 2 > len(plant["dry"])
                 spot["health"] = "dry" if mostly_dry else "healthy"
+            if plant["crops"]:
+                name = max(plant["crops"], key=plant["crops"].get)
+                share = plant["crops"][name] / sum(plant["crops"].values())
+                spot["crop"] = name if share >= CROP_SHARE else None
             # A stem that is only readable now and then gives a chance angle, so
             # most sightings must agree that it can be read.
             readable = len(plant["angles"])
@@ -198,6 +208,7 @@ class Drive:
 
     def _new_spot(self, row, status, distance_m=None, lat=None, lon=None, settled=False):
         spot = {"id": self.next_id, "row": row, "status": status, "angle": None, "health": None,
+                "crop": None,
                 "confidence": None, "distance_m": distance_m, "lat": lat, "lon": lon,
                 "seen_at": datetime.now().isoformat(timespec="seconds"), "settled": settled}
         self.next_id += 1

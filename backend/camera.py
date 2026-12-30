@@ -7,6 +7,7 @@ import time
 
 import cv2
 
+from crops import MODEL_PATH as CROPS_PATH, CropNamer
 from stem import is_upright, stem_angle
 
 CONFIDENCE = 0.5  # Needed for a sighting to count
@@ -79,6 +80,7 @@ class Camera:
         self.model_path = model_path
         self.drive = drive
         self.model = None
+        self.crop_namer = None
         self.tracked_run = None
         self.rejoiner = Rejoiner()
         self.status = "starting"  # starting, ready, live or error
@@ -98,6 +100,10 @@ class Camera:
         except Exception as error:
             self._set("error", f"The detection model did not load: {error}")
             return
+        try:
+            self.crop_namer = CropNamer()
+        except Exception as error:  # The map still works without crop names.
+            print(f"No crop names, because {CROPS_PATH} did not load: {error}")
         while True:
             try:
                 self._run_video() if self.is_file else self._run_live()
@@ -184,13 +190,18 @@ class Camera:
                     # A leaning plant still stands where its stem meets the soil.
                     plant: (keypoints[-1][0] or (box[0] + box[2]) / 2, box[2] - box[0])
                     for plant, box, _, keypoints, _, cut_off in sightings if not cut_off})
+            crops = {}
+            if self.crop_namer:
+                whole = {plant: box for plant, box, *_, cut_off in sightings if not cut_off}
+                crops = dict(zip(whole, self.crop_namer.name(frame, list(whole.values()))))
             for plant, box, confidence, keypoints, kind, cut_off in sightings:
                 angle = None if cut_off else stem_angle(keypoints, box)
                 dry = result.names[int(kind)] == "dry" if knows_dry else None
                 side = "left" if (box[0] + box[2]) / 2 < width / 2 else "right"
                 if recording and not cut_off:
-                    self.drive.observe(places[plant], side, angle, confidence, now, dry)
-                self._draw(frame, box, keypoints, angle, dry)
+                    self.drive.observe(places[plant], side, angle, confidence, now, dry,
+                                       crops.get(plant))
+                self._draw(frame, box, keypoints, angle, dry, crops.get(plant))
         if recording:
             self.drive.arrange()
             self.drive.settle(now)
@@ -201,7 +212,7 @@ class Camera:
                 self.new_jpeg.notify_all()
 
     @staticmethod
-    def _draw(frame, box, keypoints, angle, dry):
+    def _draw(frame, box, keypoints, angle, dry, crop):
         tilted = angle is not None and not is_upright(angle)
         color = RED if tilted else BROWN if dry else GREY if angle is None else GREEN
         x1, y1, x2, y2 = map(int, box)
@@ -210,7 +221,9 @@ class Camera:
             points = [(int(x), int(y)) for x, y in keypoints if (x, y) != (0, 0)]
             for a, b in zip(points, points[1:]):
                 cv2.line(frame, a, b, (255, 255, 255), 3)
-        words = [f"{abs(angle - 90):.0f} deg"] if angle is not None else []
+        words = [crop[0]] if crop else []
+        if angle is not None:
+            words.append(f"{abs(angle - 90):.0f} deg")
         if dry:
             words.append("dry")
         cv2.putText(frame, " ".join(words), (x1, max(22, y1 - 8)),

@@ -9,6 +9,10 @@ const lean = spot => Math.round(Math.abs(spot.angle - 90));
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const spotName = s => (ROW_NAMES[s.row] ? `${ROW_NAMES[s.row]}, spot ` : "Spot ") + s.number;
 
+const CROPS = { tomato: "Tomato", brinjal: "Brinjal", chilli: "Chilli" };
+const crop = spot => CROPS[spot.crop] || "";
+const named = spot => [crop(spot), result(spot)].filter(Boolean).join(", ");
+
 function result(spot) {
   if (spot.health !== "dry") return tilt(spot);
   return spot.status === "tilted" ? `${tilt(spot)}, dry` : "Dry";
@@ -69,8 +73,8 @@ function drawRows() {
       const fresh = seen.has(s.id) ? "" : " new";
       seen.add(s.id);
       return `<li class="spot ${mark(s)}${fresh}" aria-current="${s.id === selected}">
-        <button data-spot="${s.id}" aria-label="${spotName(s)}, ${result(s)}">${drawing(s)}
-        <b>${s.number}</b><span class="label">${result(s)}</span></button></li>`;
+        <button data-spot="${s.id}" aria-label="${spotName(s)}, ${named(s)}">${drawing(s)}
+        <b>${s.number}</b><span class="label">${crop(s) ? `<i>${crop(s)}</i>` : ""}${result(s)}</span></button></li>`;
     }).join("");
     const heading = ROW_NAMES[row] ? `<h2>${ROW_NAMES[row]}</h2>` : "";
     return `<section class="row">${heading}<ul class="spots">${spots}${drive.state === "driving" ? BUGGY : ""}</ul></section>`;
@@ -99,7 +103,7 @@ function drawText() {
 
   const list = drive.spots.filter(s => ["tilted", "empty"].includes(s.status) || s.health === "dry" || (s.status === "unclear" && s.settled));
   $("attention-list").innerHTML = list.map(s =>
-    `<li class="${mark(s)}"><button data-spot="${s.id}"><b>${spotName(s)}</b><span>${result(s)}${place(s) ? `, ${place(s)}` : ""}</span></button></li>`).join("");
+    `<li class="${mark(s)}"><button data-spot="${s.id}"><b>${spotName(s)}</b><span>${named(s)}${place(s) ? `, ${place(s)}` : ""}</span></button></li>`).join("");
   $("attention-empty").textContent = list.length ? "" :
     unclear ? "Nothing so far. Some plants are still being checked." :
     checked ? "Nothing so far. Every plant checked is upright." : "Tilted plants, dry plants and empty spots will be listed here.";
@@ -108,7 +112,7 @@ function drawText() {
   $("detail").hidden = !spot;
   if (spot) {
     const confidence = spot.confidence === null ? "" : `Detection confidence ${Math.round(spot.confidence * 100)}%.`;
-    $("detail-text").textContent = [`${spotName(spot)}: ${result(spot)}.`, place(spot) && place(spot) + ".", confidence].filter(Boolean).join(" ");
+    $("detail-text").textContent = [`${spotName(spot)}: ${named(spot)}.`, place(spot) && place(spot) + ".", confidence].filter(Boolean).join(" ");
   }
 
   const live = camera.status === "live";

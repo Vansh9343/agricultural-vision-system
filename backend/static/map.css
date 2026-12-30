@@ -45,8 +45,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .row h2 { padding: 0 var(--edge); margin: 0; }
 .spots { list-style: none; margin: 0; padding: 0 var(--edge); display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
   /* Each line of spots has its own strip of soil, however many lines there are. */
-  grid-auto-rows: 196px; background: linear-gradient(transparent 122px, var(--soil) 122px) 0 0 / 100% 196px; min-height: 196px; }
-.spot, .buggy { height: 196px; }
+  grid-auto-rows: 212px; background: linear-gradient(transparent 122px, var(--soil) 122px) 0 0 / 100% 212px; min-height: 212px; }
+.spot, .buggy { height: 212px; }
 .spot button { width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: #fff; flex-direction: column; justify-content: start; }
 .spot button:focus-visible { outline-offset: -4px; }
 .spot svg { width: 100%; height: 130px; flex: none; overflow: visible; }
@@ -55,6 +55,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 @keyframes grow { from { transform: rotate(0) scale(.1); } }
 .spot b { margin-top: 4px; font-size: 22px; line-height: 1.1; }
 .spot .label { font-size: 16px; font-weight: 500; line-height: 1.2; }
+.spot .label i { display: block; font-style: normal; font-weight: 400; }
 .spot[aria-current=true] button { box-shadow: inset 0 -6px #ffd23f; }
 .upright { --mark: var(--leaf); } .tilted, .empty { --mark: var(--alert); } .dry { --mark: var(--dry); } .unclear { --mark: var(--unclear); }
 .stem path { fill: var(--mark); stroke: none; } .stem line { stroke: var(--mark); stroke-width: 6; stroke-linecap: round; }

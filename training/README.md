@@ -83,6 +83,12 @@ Your browser opens each picture with the current model's guesses. Fix them, then
 
 Each picture is saved when you press Enter, so you can stop at any time. To share the work, give each person different place folders inside `data/field/images`, then combine the `labels` folders.
 
+**The 30 December clips are already labelled.** This adds those labels to your pictures and keeps any you saved yourself. Then look through them with `label.py`:
+
+```bash
+python training/add_labels.py
+```
+
 ## 5. Train overnight
 
 Check the labels first. This takes seconds, and names any picture that needs fixing:

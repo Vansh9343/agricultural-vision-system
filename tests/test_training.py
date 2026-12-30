@@ -84,3 +84,19 @@ def test_label_page_saves_and_refuses_unknown_pictures(tmp_path):
     assert client.get("/picture/../../secret.jpg").status_code in (400, 404)
     assert client.put("/api/labels/x/y.jpg", json={"plants": []}).status_code == 400
     assert len(pictures(tmp_path)) == 1
+
+
+def test_ready_labels_never_replace_your_own(tmp_path):
+    from add_labels import add_labels, rename_place
+
+    source, field = tmp_path / "ready", tmp_path / "field"
+    for name in ("clip_000000", "clip_000021", "gone_000000"):
+        write_labels(source / f"{name}.txt", [])
+    mine = add(field, "test_place2", "clip_000000.jpg", [PLANT])
+    new = add(field, "test_place2", "clip_000021.jpg", None)
+    rename_place(field, "test_place2", "platform")
+    mine, new = (field / "images" / "platform" / p.name for p in (mine, new))
+
+    assert add_labels(field, source) == (1, 1, 1)
+    assert len(read_labels(label_path(mine))) == 1
+    assert label_path(new).exists()

@@ -170,20 +170,29 @@ class Camera:
             ids, boxes = result.boxes.id.int().tolist(), result.boxes.xyxy.tolist()
             plant_ids = self.rejoiner.resolve(dict(zip(ids, boxes)), now)
             knows_dry = "dry" in result.names.values()  # best1.pt only knows "sapling"
+            sightings = []
             for track_id, box, confidence, keypoints, kind in zip(
                     ids, boxes, result.boxes.conf.tolist(), result.keypoints.xy.tolist(),
                     result.boxes.cls.tolist()):
-                if confidence < CONFIDENCE:
-                    continue
-                # A plant cut off by the side of the picture gives a wrong angle.
-                cut_off = box[0] <= 2 or box[2] >= width - 2
+                if confidence >= CONFIDENCE:
+                    # A plant cut off by the side of the picture gives a wrong angle.
+                    cut_off = box[0] <= 2 or box[2] >= width - 2
+                    sightings.append((plant_ids[track_id], box, confidence, keypoints, kind, cut_off))
+            places = {}
+            if recording:
+                places = self.drive.locate({
+                    # A leaning plant still stands where its stem meets the soil.
+                    plant: (keypoints[-1][0] or (box[0] + box[2]) / 2, box[2] - box[0])
+                    for plant, box, _, keypoints, _, cut_off in sightings if not cut_off})
+            for plant, box, confidence, keypoints, kind, cut_off in sightings:
                 angle = None if cut_off else stem_angle(keypoints, box)
                 dry = result.names[int(kind)] == "dry" if knows_dry else None
                 side = "left" if (box[0] + box[2]) / 2 < width / 2 else "right"
                 if recording and not cut_off:
-                    self.drive.observe(plant_ids[track_id], side, angle, confidence, now, dry)
+                    self.drive.observe(places[plant], side, angle, confidence, now, dry)
                 self._draw(frame, box, keypoints, angle, dry)
         if recording:
+            self.drive.arrange()
             self.drive.settle(now)
         ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
         if ok:

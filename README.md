@@ -155,7 +155,8 @@ Open the address it prints on any phone, tablet or laptop on the same Wi-Fi. A p
 - **Upright** means within 30° of vertical in the camera picture, so mount the camera level and facing the plants from the side.
 - **Dry** needs a model trained on your own dry plants. See [training/README.md](training/README.md).
 - **Unclear** means the plant was seen but its stem could not be read reliably. Check it by hand.
-- **Missing plants** are only found when the buggy reports its distance. Send it from a wheel sensor or GPS script, then fill in the metres between plants on the page:
+- **No plant** marks a missed spot: a gap at least 1.7 times the usual one. The camera must be side-on to one row, with the plants on both sides of the gap in the picture together. It needs at least three plants in the row, and it can't tell a missed spot from a plant the model failed to see.
+- **Longer gaps** need the buggy's distance. Send it from a wheel sensor or GPS script, then fill in the metres between plants on the page:
 
 ```bash
 curl -X POST http://localhost:5000/api/position -H "Content-Type: application/json" \

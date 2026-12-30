@@ -9,10 +9,14 @@ import statistics
 import threading
 from datetime import datetime
 
+from row import RowMap
 from stem import is_upright
 
 # A plant must be seen in this many frames before it goes on the map.
 MIN_SIGHTINGS = 3
+# A missed spot is only marked between plants seen this often, because a plant the
+# model picks up late would look like a gap at first.
+GAP_SIGHTINGS = 10
 # A plant's result is settled once it has been out of view for this long.
 SETTLE_SECONDS = 1.5
 
@@ -39,6 +43,9 @@ class Drive:
         self.plants = {}  # tracker id -> everything seen of that plant
         self.spots = []
         self.next_id = 1
+        self.row_map = RowMap()
+        self.gap_spots = {}  # (plant before, plant after, which one) -> empty spot
+        self.removed_gaps = set()
         self.last_distance = {}  # row -> where its latest plant was seen
         self.position = {"distance_m": None, "lat": None, "lon": None}
 
@@ -109,6 +116,38 @@ class Drive:
                 spot["angle"] = None
                 spot["status"] = "unclear"
 
+    def locate(self, seen):
+        """Tell which plants are in view. seen: {tracker id: (x, width)} in pixels."""
+        with self.lock:
+            if self.state != "driving" or self.layout != "one":
+                return {i: i for i in seen}
+            return self.row_map.locate(seen)
+
+    def arrange(self):
+        """Put the row in planting order and mark gaps where plants are missing."""
+        with self.lock:
+            if self.state != "driving" or self.layout != "one":
+                return
+            if self.spacing_m and self.position["distance_m"] is not None:
+                return  # Real distance is better, and _add_empty_spots uses it.
+            sure = {p for p, plant in self.plants.items()
+                    if plant["spot"] and plant["sightings"] >= GAP_SIGHTINGS}
+            shown = {spot["id"] for spot in self.spots}
+            spots, before = [], None
+            for plant, missed in self.row_map.order(sure):
+                for n in range(missed):
+                    key = (before, plant, n)
+                    if key not in self.gap_spots:
+                        self.gap_spots[key] = self._new_spot("one", "empty", settled=True)
+                    if key not in self.removed_gaps:
+                        spots.append(self.gap_spots[key])
+                if self.plants[plant]["spot"]["id"] in shown:
+                    spots.append(self.plants[plant]["spot"])
+                before = plant
+            placed = {spot["id"] for spot in spots}
+            self.spots = spots + [s for s in self.spots
+                                  if s["id"] not in placed and s["status"] != "empty"]
+
     def settle(self, now):
         """Settle the plants the buggy has passed."""
         with self.lock:
@@ -128,6 +167,7 @@ class Drive:
             if len(kept) == len(self.spots):
                 return False
             self.spots = kept
+            self.removed_gaps.update(k for k, s in self.gap_spots.items() if s["id"] == spot_id)
             self._save()
             return True
 
@@ -151,12 +191,16 @@ class Drive:
             at = round(last + n * (here - last) / (missing + 1), 2)
             self._add_spot(row, "empty", distance_m=at, settled=True)
 
-    def _add_spot(self, row, status, distance_m=None, lat=None, lon=None, settled=False):
+    def _add_spot(self, *args, **details):
+        spot = self._new_spot(*args, **details)
+        self.spots.append(spot)
+        return spot
+
+    def _new_spot(self, row, status, distance_m=None, lat=None, lon=None, settled=False):
         spot = {"id": self.next_id, "row": row, "status": status, "angle": None, "health": None,
                 "confidence": None, "distance_m": distance_m, "lat": lat, "lon": lon,
                 "seen_at": datetime.now().isoformat(timespec="seconds"), "settled": settled}
         self.next_id += 1
-        self.spots.append(spot)
         return spot
 
     def snapshot(self):

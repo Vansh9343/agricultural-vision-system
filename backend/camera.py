@@ -17,6 +17,9 @@ FOLLOW_CONFIDENCE = 0.1
 IOU = 0.45
 REJOIN_SECONDS = 0.5
 RETRY_SECONDS = 2
+# People watching on phones share one Wi-Fi, so they get a smaller, slower picture.
+WATCH_WIDTH = 640
+WATCH_SECONDS = 1 / 8
 
 GREEN, RED, GREY, BROWN = (61, 122, 31), (31, 50, 200), (120, 120, 120), (0, 84, 138)  # BGR
 
@@ -86,6 +89,8 @@ class Camera:
         self.status = "starting"  # starting, ready, live or error
         self.message = "Loading the detection model"
         self.jpeg = None
+        self.watch_jpeg = None
+        self.watchers = 0
         self.new_jpeg = threading.Condition()
 
     def start(self):
@@ -205,11 +210,22 @@ class Camera:
         if recording:
             self.drive.arrange()
             self.drive.settle(now)
-        ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
-        if ok:
-            with self.new_jpeg:
-                self.jpeg = jpeg.tobytes()
-                self.new_jpeg.notify_all()
+        self.publish(frame)
+
+    def publish(self, frame):
+        """Make the picture available to everyone who has the page open."""
+        jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 75])[1].tobytes()
+        watch_jpeg = None
+        if self.watchers:  # Made once, however many people watch.
+            height, width = frame.shape[:2]
+            scale = min(1, WATCH_WIDTH / width)
+            small = cv2.resize(frame, (round(width * scale), round(height * scale)),
+                               interpolation=cv2.INTER_AREA)
+            watch_jpeg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 60])[1].tobytes()
+        with self.new_jpeg:
+            self.jpeg = jpeg
+            self.watch_jpeg = watch_jpeg
+            self.new_jpeg.notify_all()
 
     @staticmethod
     def _draw(frame, box, keypoints, angle, dry, crop):
@@ -229,10 +245,21 @@ class Camera:
         cv2.putText(frame, " ".join(words), (x1, max(22, y1 - 8)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2)
 
-    def stream(self):
-        while True:
+    def stream(self, watching=False):
+        """The live picture. watching=True is the lighter one for phones."""
+        if watching:
             with self.new_jpeg:
-                self.new_jpeg.wait(timeout=5)
-                jpeg = self.jpeg
-            if jpeg:
-                yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
+                self.watchers += 1
+        try:
+            while True:
+                with self.new_jpeg:
+                    self.new_jpeg.wait(timeout=5)
+                    jpeg = (watching and self.watch_jpeg) or self.jpeg
+                if jpeg:
+                    yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
+                if watching:
+                    time.sleep(WATCH_SECONDS)
+        finally:
+            if watching:
+                with self.new_jpeg:
+                    self.watchers -= 1

@@ -8,7 +8,10 @@
 """
 
 import argparse
+import hmac
+import io
 import os
+import secrets
 import socket
 import threading
 
@@ -22,8 +25,25 @@ MODEL_PATH = os.path.join(ROOT, "models", "best1.pt")
 SAVE_DIR = os.path.join(ROOT, "data", "drives")
 
 
-def create_app(drive, camera=None):
+def create_app(drive, camera=None, key=None, port=5000):
+    """key lets another device control the drive. Without it, others only watch."""
     app = Flask(__name__)
+
+    def can_control():
+        """Only this computer, or a device opened with the control link."""
+        given = request.headers.get("X-Key", "")
+        if key and hmac.compare_digest(given.encode(), key.encode()):
+            return True
+        # Tunnels and proxies also connect from this computer, on behalf of
+        # strangers, but they keep the public name or say who they forward for.
+        return (request.remote_addr in ("127.0.0.1", "::1")
+                and request.host.rsplit(":", 1)[0] in ("localhost", "127.0.0.1", "[::1]")
+                and "X-Forwarded-For" not in request.headers)
+
+    @app.before_request
+    def watchers_only_look():
+        if request.method not in ("GET", "HEAD", "OPTIONS") and not can_control():
+            return jsonify(error="Only the buggy team can control the drive."), 403
 
     @app.errorhandler(ValueError)
     def bad_request(error):
@@ -44,7 +64,8 @@ def create_app(drive, camera=None):
         status = {"status": "off", "message": ""}
         if camera:
             status = {"status": camera.status, "message": camera.message}
-        return jsonify(**drive.snapshot(), camera=status)
+        return jsonify(**drive.snapshot(), camera=status, can_control=can_control(),
+                       watchers=camera.watchers if camera else 0)
 
     @app.post("/api/drive/start")
     def start():
@@ -95,7 +116,31 @@ def create_app(drive, camera=None):
     def video():
         if not camera:
             return jsonify(error="No camera."), 404
-        return Response(camera.stream(), mimetype="multipart/x-mixed-replace; boundary=frame")
+        return Response(camera.stream(watching="watch" in request.args), mimetype="multipart/x-mixed-replace; boundary=frame")
+
+    def watch_address():
+        # Looked up every time, because the laptop may join the hotspot later.
+        address = network_address()
+        return address and f"http://{address}:{port}"
+
+    @app.get("/api/watch")
+    def watch():
+        return jsonify(address=watch_address())
+
+    @app.get("/watch.svg")
+    def watch_code():
+        """QR code that opens the page on a phone."""
+        address = watch_address()
+        try:
+            import segno
+        except ImportError:
+            address = None  # The page still shows the address to type.
+        if not address:
+            return jsonify(error="No QR code."), 404
+        out = io.BytesIO()
+        segno.make(address, micro=False).save(out, kind="svg", scale=10, border=4, light="#fff")
+        return Response(out.getvalue(), mimetype="image/svg+xml",
+                        headers={"Cache-Control": "no-store"})
 
     return app
 
@@ -107,7 +152,13 @@ def network_address():
             s.connect(("10.255.255.255", 1))
             return s.getsockname()[0]
         except OSError:
-            return None
+            pass
+    # A hotspot without internet has no route out, so ask for our own addresses.
+    try:
+        found = socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        return None
+    return next((a for a in found if not a.startswith(("127.", "169.254."))), None)
 
 
 def main():
@@ -126,10 +177,13 @@ def main():
         camera = Camera(args.camera, args.model, drive)
         camera.start()
 
-    print(f"On this computer: http://localhost:{args.port}")
+    key = secrets.token_urlsafe(9)
+    print(f"To control, on this computer: http://localhost:{args.port}")
     if address := network_address():
-        print(f"On a phone or tablet on the same Wi-Fi: http://{address}:{args.port}")
-    create_app(drive, camera).run(host="0.0.0.0", port=args.port, threaded=True)
+        print(f"To watch, on the same Wi-Fi:  http://{address}:{args.port}")
+        print(f"To control from a tablet:     http://{address}:{args.port}/?key={key}")
+        print("Keep the control link private. Share only the watch address.")
+    create_app(drive, camera, key, args.port).run(host="0.0.0.0", port=args.port, threaded=True)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,15 @@ let drive = null;
 let selected = null;
 let lastBody = "";
 
+// The control link carries a key. Keep it, but take it out of the address bar
+// so that sharing the page from here doesn't share control.
+const given = new URLSearchParams(location.search).get("key");
+if (given) {
+  sessionStorage.setItem("key", given);
+  history.replaceState(null, "", location.pathname);
+}
+const headers = { "X-Key": sessionStorage.getItem("key") || "" };
+
 const lean = spot => Math.round(Math.abs(spot.angle - 90));
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const spotName = s => (ROW_NAMES[s.row] ? `${ROW_NAMES[s.row]}, spot ` : "Spot ") + s.number;
@@ -88,7 +97,7 @@ function drawText() {
   $("headline").textContent =
     state === "idle" ? "Ready to check the row" : checked ? count : driving ? "Looking for the first sapling" : "No saplings found";
   $("subline").textContent =
-    state === "idle" ? "Start a drive, then go past the plants." :
+    state === "idle" ? (drive.can_control ? "Start a drive, then go past the plants." : "The map fills in when the buggy starts driving.") :
     !checked && !driving ? "Check that the camera can see whole plants, then drive the row again." :
     unclear && !driving ? `${plural(unclear, "spot")} could not be read clearly. Look at ${unclear === 1 ? "it" : "them"} by hand.` :
     driving && drive.distance_m !== null ? `${drive.distance_m.toFixed(1)} m along the row` : "";
@@ -116,13 +125,39 @@ function drawText() {
   }
 
   const live = camera.status === "live";
-  if (live && $("video").hidden) $("video").src = "/video?" + Date.now();
+  if (live && $("video").hidden) playVideo();
   if (!live && !$("video").hidden) $("video").removeAttribute("src");
   $("video").hidden = !live;
-  $("camera-text").textContent = live ? "" : camera.status === "off" ? "No camera is connected. You can still run the demo." : camera.message;
+  $("camera-text").textContent = live ? "" : camera.status === "off" ? `No camera is connected.${drive.can_control ? " You can still run the demo." : ""}` : camera.message;
+}
+
+// Phones that only watch get a lighter picture, so a hotspot can carry many.
+function playVideo() {
+  $("video").src = `/video?${drive.can_control ? "" : "watch&"}t=${Date.now()}`;
+}
+const replayVideo = () => { if (drive && !$("video").hidden) playVideo(); };
+$("video").onerror = () => setTimeout(replayVideo, 2000);
+// A phone drops the picture while its screen is off.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) $("video").removeAttribute("src");
+  else replayVideo();
+});
+
+async function openWatch() {
+  let address = null;
+  try { address = (await (await fetch("/api/watch")).json()).address; } catch { /* shown below */ }
+  $("watch-how").textContent = address
+    ? "Join the same Wi-Fi or hotspot as this computer, then scan the code or type the address."
+    : "This computer is not on a network. Connect it to Wi-Fi or a hotspot, then open this again.";
+  $("watch-address").textContent = address || "";
+  $("watch-code").hidden = !address;
+  if (address) $("watch-code").src = "/watch.svg?" + Date.now();
+  $("watch").showModal();
 }
 
 function draw() {
+  document.body.classList.toggle("watching", !drive.can_control);
+  $("watchers").textContent = drive.watchers ? `${plural(drive.watchers, "phone")} watching now` : "";
   // Redrawing replaces the buttons, so put keyboard focus back where it was.
   const focused = document.activeElement.closest?.("[data-spot]");
   const area = focused?.closest("#rows, #attention-list")?.id;
@@ -133,10 +168,10 @@ function draw() {
 
 async function refresh() {
   try {
-    const response = await fetch("/api/drive", { cache: "no-store", signal: AbortSignal.timeout(3000) });
+    const response = await fetch("/api/drive", { headers, cache: "no-store", signal: AbortSignal.timeout(3000) });
     if (!response.ok) throw new Error();
     const body = await response.text();
-    $("offline-note").hidden = true;
+    if (!$("offline-note").hidden) { $("offline-note").hidden = true; replayVideo(); }
     if (body !== lastBody) {
       lastBody = body;
       const next = JSON.parse(body);
@@ -152,7 +187,7 @@ async function refresh() {
 async function send(path, method = "POST", data = {}) {
   $("error").hidden = true;
   try {
-    const response = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+    const response = await fetch(path, { method, headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(data) });
     if (!response.ok) throw new Error((await response.json()).error);
   } catch (error) {
     $("error").textContent = error.message || "That did not work. Try again.";
@@ -168,6 +203,9 @@ $("start").onclick = () => send("/api/drive/start", "POST", {
 $("demo").onclick = () => send("/api/drive/start", "POST", { demo: true });
 $("finish").onclick = () => send("/api/drive/finish");
 $("remove").onclick = () => send(`/api/spots/${selected}`, "DELETE");
+$("share").onclick = openWatch;
+$("watch-close").onclick = () => $("watch").close();
+$("watch-code").onerror = () => { $("watch-code").hidden = true; };
 $("setup").onsubmit = event => event.preventDefault();
 document.addEventListener("click", event => {
   const button = event.target.closest("[data-spot]");
@@ -179,5 +217,5 @@ document.addEventListener("click", event => {
 
 (async function poll() {
   await refresh();
-  setTimeout(poll, 400);
+  setTimeout(poll, drive?.can_control ? 400 : 1000);
 })();

@@ -20,6 +20,7 @@
     <button id="start" class="primary">Start drive</button>
     <button id="demo">Run demo</button>
     <button id="finish" class="primary" hidden>Finish drive</button>
+    <button id="share">Let people watch</button>
     <a id="download" class="button" href="/api/drive.csv" hidden>Download results</a>
   </div>
 </header>
@@ -57,6 +58,14 @@
     </section>
   </div>
 </main>
+<dialog id="watch" aria-labelledby="watch-title">
+  <h2 id="watch-title">Watch on your phone</h2>
+  <p id="watch-how"></p>
+  <img id="watch-code" alt="QR code that opens this page">
+  <p id="watch-address"></p>
+  <p id="watchers"></p>
+  <button id="watch-close" class="primary">Close</button>
+</dialog>
 <script src="/static/map.js"></script>
 </body>
 </html>

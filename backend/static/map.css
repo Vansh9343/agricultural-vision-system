@@ -60,7 +60,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .pit { fill: var(--sky); stroke: var(--alert); stroke-width: 4; stroke-dasharray: 8 6; }
 .badge { fill: var(--mark); stroke: #fff; stroke-width: 2.5; }
 .badge-sign { fill: none; stroke: #fff; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
-.buggy svg { width: 120px; height: 130px; }
+.buggy svg { width: 100%; max-width: 120px; height: 130px; }
 
 #below { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 48px; padding: 32px var(--edge) 48px; }
 #attention-list { list-style: none; font-size: 21px; }
@@ -71,6 +71,22 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 #detail { margin-top: 20px; padding: 16px; background: #eef2ef; }
 #detail button { margin-top: 12px; }
 #video { width: 100%; display: block; background: #000; }
+
+/* People who only watch: camera first, no controls. */
+.watching :is(#start, #demo, #finish, #setup, #share, #remove) { display: none !important; }
+.watching main { display: flex; flex-direction: column; }
+.watching #below { display: contents; }
+.watching #camera { order: -1; padding: 0 var(--edge) 24px; }
+.watching #camera h2 { display: none; }
+.watching #video { max-height: 62vh; object-fit: contain; }
+.watching #attention { padding: 28px var(--edge) 48px; }
+
+#watch { width: min(480px, calc(100vw - 32px)); padding: 28px; border: 0; border-radius: 6px; color: var(--ink); }
+#watch::backdrop { background: rgb(20 37 27 / .7); }
+#watch-code { display: block; width: 100%; max-width: 340px; margin: 12px auto; }
+#watch-address { font-size: 24px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+#watchers { min-height: 1.45em; margin-bottom: 12px; text-align: center; }
+#watch-close { width: 100%; justify-content: center; }
 
 @media (max-width: 720px) {
   #below { grid-template-columns: 1fr; }

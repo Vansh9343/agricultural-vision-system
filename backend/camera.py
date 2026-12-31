@@ -8,6 +8,7 @@ import time
 # Without this, Windows can take minutes to open a webcam. Must be set before cv2 loads.
 os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")
 import cv2
+import numpy as np
 
 from crops import MODEL_PATH as CROPS_PATH, CropNamer
 from stem import is_upright, stem_angle
@@ -25,7 +26,10 @@ SPEED_FRAMES = 150  # Report the speed once, after this many pictures
 WATCH_WIDTH = 640
 WATCH_SECONDS = 1 / 8
 
-GREEN, RED, GREY, BROWN = (61, 122, 31), (31, 50, 200), (120, 120, 120), (0, 84, 138)  # BGR
+# The same colours as the tags on the page, as BGR.
+GREEN, RED, GREY, BROWN = (63, 128, 39), (32, 54, 207), (116, 107, 95), (10, 89, 150)
+WHITE = (255, 255, 255)
+FONT = cv2.FONT_HERSHEY_SIMPLEX
 
 
 class LatestFrame:
@@ -255,18 +259,31 @@ class Camera:
         tilted = angle is not None and not is_upright(angle)
         color = RED if tilted else BROWN if dry else GREY if angle is None else GREEN
         x1, y1, x2, y2 = map(int, box)
-        cv2.rectangle(frame, (x1, y1), (x2, y2), color, 3)
+        # Corners instead of a full box, so the plant stays easy to see.
+        # White under the colour keeps them clear on any background.
+        arm = max(12, min(x2 - x1, y2 - y1) // 4)
+        corners = [np.array([(x, y + dy), (x, y), (x + dx, y)])
+                   for x, dx in ((x1, arm), (x2, -arm)) for y, dy in ((y1, arm), (y2, -arm))]
+        cv2.polylines(frame, corners, False, WHITE, 8, cv2.LINE_AA)
+        cv2.polylines(frame, corners, False, color, 4, cv2.LINE_AA)
         if angle is not None:
-            points = [(int(x), int(y)) for x, y in keypoints if (x, y) != (0, 0)]
-            for a, b in zip(points, points[1:]):
-                cv2.line(frame, a, b, (255, 255, 255), 3)
-        words = [crop[0]] if crop else []
+            points = np.array([(int(x), int(y)) for x, y in keypoints if (x, y) != (0, 0)])
+            cv2.polylines(frame, [points], False, WHITE, 3, cv2.LINE_AA)
+            for x, y in points.tolist():
+                cv2.circle(frame, (x, y), 6, WHITE, -1, cv2.LINE_AA)
+                cv2.circle(frame, (x, y), 4, color, -1, cv2.LINE_AA)
+        words = [crop[0].capitalize()] if crop else []
         if angle is not None:
             words.append(f"{abs(angle - 90):.0f} deg")
         if dry:
             words.append("dry")
-        cv2.putText(frame, " ".join(words), (x1, max(22, y1 - 8)),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2)
+        if words:
+            text = " ".join(words)
+            (width, height), _ = cv2.getTextSize(text, FONT, 0.8, 2)
+            left = max(0, min(x1 - 4, frame.shape[1] - width - 20))
+            bottom = max(height + 20, y1 - 8)
+            cv2.rectangle(frame, (left, bottom - height - 20), (left + width + 20, bottom), color, -1)
+            cv2.putText(frame, text, (left + 10, bottom - 10), FONT, 0.8, WHITE, 2, cv2.LINE_AA)
 
     def stream(self, watching=False):
         """The live picture. watching=True is the lighter one for phones."""

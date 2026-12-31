@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f3a24">
 <title>Sapling check</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/map.css">
@@ -12,51 +13,51 @@
 <p id="offline-note" role="alert" hidden>Lost contact with the buggy. Showing the last results received.</p>
 
 <header>
+  <p id="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 30V15"/><path class="leaf" d="M16 17C5 17 2 10 2 4c9 0 14 5 14 13zM16 14c0-8 5-12 14-12 0 8-5 13-14 12z"/></svg>Sapling check</p>
   <div>
-    <h1 id="headline" aria-live="polite">Connecting</h1>
-    <p id="subline"></p>
-  </div>
-  <div id="actions">
-    <button id="start" class="primary">Start drive</button>
-    <button id="demo">Run demo</button>
-    <button id="finish" class="primary" hidden>Finish drive</button>
-    <button id="share">Let people watch</button>
     <a id="download" class="button" href="/api/drive.csv" hidden>Download results</a>
+    <button id="share">Let people watch</button>
   </div>
 </header>
-<p id="error" role="alert" hidden></p>
-
-<form id="setup">
-  <fieldset>
-    <legend>Planting layout</legend>
-    <label><input type="radio" name="layout" value="one" checked> One row, camera facing it</label>
-    <label><input type="radio" name="layout" value="two"> A row on each side of the buggy</label>
-  </fieldset>
-  <label id="spacing-field" hidden>Metres between plants
-    <input name="spacing" type="number" min="0.05" max="100" step="0.05" inputmode="decimal">
-    <span>Used to spot missing plants</span>
-  </label>
-</form>
 
 <main>
-  <div id="rows"></div>
+  <section id="camera" aria-label="Camera">
+    <img id="video" alt="Live camera picture with each sapling outlined" hidden>
+    <p id="camera-text"></p>
+  </section>
 
-  <div id="below">
-    <section id="attention">
+  <section id="report">
+    <h1 id="headline" aria-live="polite">Connecting</h1>
+    <p id="subline"></p>
+    <ul id="tally" aria-label="Results so far"></ul>
+    <p id="error" role="alert" hidden></p>
+    <form id="setup">
+      <fieldset>
+        <legend>Planting layout</legend>
+        <label><input type="radio" name="layout" value="one" checked><span>One row</span></label>
+        <label><input type="radio" name="layout" value="two"><span>A row on each side</span></label>
+      </fieldset>
+      <label id="spacing-field" hidden>Metres between plants, to spot missing ones
+        <input name="spacing" type="number" min="0.05" max="100" step="0.05" inputmode="decimal">
+      </label>
+    </form>
+    <div id="actions">
+      <button id="start" class="primary">Start drive</button>
+      <button id="demo">Run demo</button>
+      <button id="finish" class="primary" hidden>Finish drive</button>
+    </div>
+    <div id="attention">
       <h2>Needs attention</h2>
       <p id="attention-empty"></p>
       <ol id="attention-list"></ol>
-      <div id="detail" hidden>
-        <p id="detail-text"></p>
-        <button id="remove">Remove this spot</button>
-      </div>
-    </section>
-    <section id="camera">
-      <h2>Camera</h2>
-      <img id="video" alt="Live camera picture with each sapling outlined" hidden>
-      <p id="camera-text"></p>
-    </section>
-  </div>
+    </div>
+    <div id="detail" hidden>
+      <p id="detail-text"></p>
+      <button id="remove">Remove this spot</button>
+    </div>
+  </section>
+
+  <div id="rows"></div>
 </main>
 <dialog id="watch" aria-labelledby="watch-title">
   <h2 id="watch-title">Watch on your phone</h2>
@@ -66,6 +67,7 @@
   <p id="watchers"></p>
   <button id="watch-close" class="primary">Close</button>
 </dialog>
+<script src="/static/scene.js"></script>
 <script src="/static/map.js"></script>
 </body>
 </html>

@@ -3,7 +3,6 @@ if (location.hostname === "localhost") location.hostname = "127.0.0.1";
 
 const $ = id => document.getElementById(id);
 const ROW_NAMES = { one: "", left: "Left row", right: "Right row" };
-const seen = new Set();
 let drive = null;
 let selected = null;
 let lastBody = "";
@@ -47,50 +46,26 @@ function place(spot) {
   return parts.join(", ");
 }
 
-const SIGNS = {
-  upright: '<path class="badge-sign" d="M-6 0l4 5 8-10"/>',
-  attention: '<path class="badge-sign" d="M0-7v8M0 6.5v.1"/>',
-  unclear: '<path class="badge-sign" d="M-5 0h10"/>',
-};
-
-const LEAVES = "M60 78C40 80 28 70 24 56c18-2 32 6 36 22zM60 66c20 0 32-10 35-25-18-1-31 9-35 25zM60 42C48 36 46 22 56 10c12 8 13 22 4 32z";
-const DRY_LEAVES = "M60 70C44 66 34 78 33 98c14-3 24-12 27-28zM60 58c16-4 26 8 27 28-14-3-24-12-27-28zM60 38C50 32 40 38 38 54c12 1 20-5 22-16z";
-
-function drawing(spot) {
-  const sign = (spot.health !== "dry" && SIGNS[spot.status]) || SIGNS.attention;
-  const badge = `<g transform="translate(60 122)"><circle class="badge" r="13"/>${sign}</g>`;
-  if (spot.status === "empty") {
-    return `<svg viewBox="0 0 120 130" preserveAspectRatio="xMidYMax" aria-hidden="true"><ellipse class="pit" cx="60" cy="122" rx="38" ry="14"/>${badge}</svg>`;
-  }
-  // Clamped so a plant lying flat still shows above the soil.
-  const turn = spot.angle === null ? 0 : Math.max(-80, Math.min(80, spot.angle - 90));
-  const leaves = spot.health === "dry" ? DRY_LEAVES : LEAVES;
-  return `<svg viewBox="0 0 120 130" preserveAspectRatio="xMidYMax" aria-hidden="true"><g class="stem" style="transform:rotate(${turn}deg)">
-    <line x1="60" y1="122" x2="60" y2="36"/>
-    <path d="${leaves}"/>
-  </g>${badge}</svg>`;
-}
-
-const BUGGY = `<li class="buggy" role="img" aria-label="Buggy"><svg viewBox="0 0 120 130" preserveAspectRatio="xMidYMax" aria-hidden="true">
-  <path d="M14 100l10-24 26-6 16-28h24l14 34 6 24z" fill="none" stroke="#14251b" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M50 70h52M66 42l-6 28" stroke="#14251b" stroke-width="5"/>
-  <circle cx="30" cy="104" r="17" fill="#14251b"/><circle cx="30" cy="104" r="6" fill="#dcebf3"/>
-  <circle cx="94" cy="104" r="17" fill="#14251b"/><circle cx="94" cy="104" r="6" fill="#dcebf3"/></svg></li>`;
+const STATUS = [["upright", "Upright"], ["tilted", "Tilted"], ["dry", "Dry"], ["empty", "No plant"], ["unclear", "Unclear"]];
+let shownList = "";
 
 // Everything put into HTML here is a number or one of our own fixed words.
-function drawRows() {
-  const rows = drive.layout === "two" && drive.state !== "idle" ? ["left", "right"] : ["one"];
-  $("rows").innerHTML = rows.map(row => {
-    const spots = drive.spots.filter(s => s.row === row).map(s => {
-      const fresh = seen.has(s.id) ? "" : " new";
-      seen.add(s.id);
-      return `<li class="spot ${mark(s)}${fresh}" aria-current="${s.id === selected}">
-        <button data-spot="${s.id}" aria-label="${spotName(s)}, ${named(s)}">${drawing(s)}
-        <b>${s.number}</b><span class="label">${crop(s) ? `<i>${crop(s)}</i>` : ""}${result(s)}</span></button></li>`;
-    }).join("");
-    const heading = ROW_NAMES[row] ? `<h2>${ROW_NAMES[row]}</h2>` : "";
-    return `<section class="row">${heading}<ul class="spots">${spots}${drive.state === "driving" ? BUGGY : ""}</ul></section>`;
+function drawTally() {
+  $("tally").innerHTML = STATUS.map(([kind, word]) => {
+    const count = drive.spots.filter(s => mark(s) === kind).length;
+    return count ? `<li class="tag ${kind}"><b>${count}</b> ${word}</li>` : "";
   }).join("");
+}
+
+function drawList(list) {
+  const html = list.map(s => `<li><button data-spot="${s.id}"${s.id === selected ? ' aria-current="true"' : ""}>
+    <b class="tag ${mark(s)}">${s.number}</b><span><strong>${named(s)}</strong> ${[ROW_NAMES[s.row], place(s)].filter(Boolean).join(", ")}</span></button></li>`).join("");
+  if (html === shownList) return;
+  shownList = html;
+  // Redrawing replaces the buttons, so put keyboard focus back where it was.
+  const focused = document.activeElement.closest?.("#attention-list [data-spot]")?.dataset.spot;
+  $("attention-list").innerHTML = html;
+  if (focused) $("attention-list").querySelector(`[data-spot="${focused}"]`)?.focus({ preventScroll: true });
 }
 
 function drawText() {
@@ -114,11 +89,12 @@ function drawText() {
   $("spacing-field").hidden = drive.distance_m === null || drive.source === "demo";
 
   const list = drive.spots.filter(s => ["tilted", "empty"].includes(s.status) || s.health === "dry" || (s.status === "unclear" && s.settled));
-  $("attention-list").innerHTML = list.map(s =>
-    `<li class="${mark(s)}"><button data-spot="${s.id}"><b>${spotName(s)}</b><span>${named(s)}${place(s) ? `, ${place(s)}` : ""}</span></button></li>`).join("");
+  drawTally();
+  drawList(list);
+  $("attention").hidden = !checked;
   $("attention-empty").textContent = list.length ? "" :
     unclear ? "Nothing so far. Some plants are still being checked." :
-    checked ? "Nothing so far. Every plant checked is upright." : "Tilted plants, dry plants and empty spots will be listed here.";
+    checked ? "Nothing so far. Every plant checked is upright." : "";
 
   const spot = drive.spots.find(s => s.id === selected);
   $("detail").hidden = !spot;
@@ -131,7 +107,7 @@ function drawText() {
   if (live && $("video").hidden) playVideo();
   if (!live && !$("video").hidden) $("video").removeAttribute("src");
   $("video").hidden = !live;
-  $("camera-text").textContent = live ? (driving || !drive.can_control ? "" : "Not counting yet. Press Start drive to put plants on the map.") : camera.status === "off" ? `No camera is connected.${drive.can_control ? " You can still run the demo." : ""}` : camera.message;
+  $("camera-text").textContent = live ? (driving || !drive.can_control ? "" : "Not counting yet. Start a drive to put plants on the map.") : camera.status === "off" ? `No camera is connected.${drive.can_control ? " You can still run the demo." : ""}` : camera.message;
 }
 
 // Phones that only watch get a lighter picture, so a hotspot can carry many.
@@ -160,13 +136,10 @@ async function openWatch() {
 
 function draw() {
   document.body.classList.toggle("watching", !drive.can_control);
+  document.body.classList.toggle("finished", drive.state === "finished");
   $("watchers").textContent = drive.watchers ? `${plural(drive.watchers, "phone")} watching now` : "";
-  // Redrawing replaces the buttons, so put keyboard focus back where it was.
-  const focused = document.activeElement.closest?.("[data-spot]");
-  const area = focused?.closest("#rows, #attention-list")?.id;
-  drawRows();
+  drawField(drive, selected);
   drawText();
-  if (area) document.querySelector(`#${area} [data-spot="${focused.dataset.spot}"]`)?.focus({ preventScroll: true });
 }
 
 async function refresh() {
@@ -178,7 +151,7 @@ async function refresh() {
     if (body !== lastBody) {
       lastBody = body;
       const next = JSON.parse(body);
-      if (drive && next.started_at !== drive.started_at) { seen.clear(); selected = null; }
+      if (drive && next.started_at !== drive.started_at) selected = null;
       drive = next;
       draw();
     }
@@ -216,6 +189,7 @@ document.addEventListener("click", event => {
   const id = Number(button.dataset.spot);
   selected = selected === id ? null : id;
   draw();
+  if (selected !== null) showSpot(selected);
 });
 
 (async function poll() {

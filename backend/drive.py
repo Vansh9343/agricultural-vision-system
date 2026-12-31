@@ -155,6 +155,8 @@ class Drive:
                     spots.append(self.plants[plant]["spot"])
                 before = plant
             placed = {spot["id"] for spot in spots}
+            placed |= {self.plants[p]["spot"]["id"] for p in self.row_map.same
+                       if p in self.plants and self.plants[p]["spot"]}
             self.spots = spots + [s for s in self.spots
                                   if s["id"] not in placed and s["status"] != "empty"]
 

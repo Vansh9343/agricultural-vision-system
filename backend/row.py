@@ -19,6 +19,7 @@ class RowMap:
         self.offset = None
         self.current = None  # which stretch the camera is in
         self.alias = {}
+        self.same = {}  # plant counted by mistake -> the plant it really is
 
     def locate(self, seen):
         """seen: {tracker id: (x, width)} for one frame. Returns {tracker id: plant id}.
@@ -29,19 +30,22 @@ class RowMap:
             return {}
         ids = {i: self.alias[i] for i in seen if i in self.alias}
         known = set(ids.values())
-        if self.current is None or not known & self.stretches[self.current].keys():
-            # A plant from an earlier stretch means the camera is back there.
-            back = [n for n, plants in enumerate(self.stretches) if known & plants.keys()]
-            came_back = bool(back)
-            self.current = back[-1] if back else None
-        else:
-            came_back = False
-        if self.current is not None:
-            stretch = self.stretches[self.current]
+        # Every stretch with a plant in this view is really one and the same stretch.
+        # The camera may have gone back to an earlier one.
+        linked = [n for n, plants in enumerate(self.stretches) if known & plants.keys()]
+        if linked:
+            home = self.current if self.current in linked else linked[0]
+            stretch = self.stretches[home]
             offset = statistics.median(stretch[p][0] - seen[i][0]
                                        for i, p in ids.items() if p in stretch)
-            if not came_back:
-                self.travel[self.current] += offset - self.offset
+            if home == self.current:
+                self.travel[home] += offset - self.offset
+            for n in reversed(linked):
+                if n != home:
+                    self._join(home, n, {p: seen[i][0] + offset for i, p in ids.items()})
+                    home -= n < home
+            self.current = home
+            ids = {i: self.same.get(p, p) for i, p in ids.items()}
         else:
             # Nothing links this view to the last one, so the distance is unknown.
             offset, stretch = 0.0, {}
@@ -62,6 +66,25 @@ class RowMap:
                 position = (position * views + here) / (views + 1)
             stretch[ids[i]] = [position, views + 1, width]
         return ids
+
+    def _join(self, home, other, places):
+        """Move the plants of another stretch into this one. places: {plant: position}
+        for the plants in view, which show how far apart the two stretches are."""
+        stretch, moved = self.stretches[home], self.stretches.pop(other)
+        shift = statistics.median(places[p] - moved[p][0] for p in places if p in moved)
+        travel = self.travel.pop(other)
+        self.travel[home - (other < home)] += travel
+        for plant, (position, views, width) in moved.items():
+            if plant in stretch:
+                continue
+            position += shift
+            # A plant followed under two names, once in each stretch.
+            twin = min((abs(position - at), p) for p, (at, _, _) in stretch.items())[1]
+            if twin not in moved and not {plant, twin} <= places.keys() and abs(position - stretch[twin][0]) < min(width, stretch[twin][2]) / 2:
+                self.same[plant] = twin
+                self.alias = {i: twin if p == plant else p for i, p in self.alias.items()}
+            else:
+                stretch[plant] = [position, views, width]
 
     def order(self, plants):
         """The given plants in the order passed, with how many spots were missed

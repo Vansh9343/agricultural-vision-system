@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 from crops import MODEL_PATH as CROPS_PATH, CropNamer
+from recorder import Recorder
 from stem import is_upright, stem_angle
 
 CONFIDENCE = 0.5  # Needed for a plant's first sighting to count
@@ -85,12 +86,14 @@ class Rejoiner:
 
 
 class Camera:
-    def __init__(self, source, model_path, drive):
+    def __init__(self, source, model_path, drive, knows_dry=False):
         self.is_file = os.path.isfile(source)
         self.source = int(source) if source.isdigit() else source
         self.model_path = model_path
         self.drive = drive
         self.model = None
+        self.knows_dry = knows_dry
+        self.recorder = None
         self.crop_namer = None
         self.tracked_run = None
         self.rejoiner = Rejoiner()
@@ -192,6 +195,7 @@ class Camera:
             self.tracked_run = self.drive.run
             self.rejoiner = Rejoiner()
             self.found = set()
+            self._record(None)
         result = self.model.track(frame, persist=True, tracker="bytetrack.yaml",
                                   conf=FOLLOW_CONFIDENCE, iou=IOU,
                                   agnostic_nms=True,  # One plant can't be healthy and dry at once
@@ -200,11 +204,12 @@ class Camera:
         # The demo simulates its own plants, so real sightings must stay out of it.
         recording = self.drive.source != "demo"
         if result.boxes.id is None:
+            self._keep(frame, now, [])
             self.drive.locate({})  # Tells the row map that a frame passed without plants
         else:
             ids, boxes = result.boxes.id.int().tolist(), result.boxes.xyxy.tolist()
             plant_ids = self.rejoiner.resolve(dict(zip(ids, boxes)), now)
-            knows_dry = "dry" in result.names.values()  # best1.pt only knows "sapling"
+            knows_dry = self.knows_dry and "dry" in result.names.values()
             sightings = []
             for track_id, box, confidence, keypoints, kind in zip(
                     ids, boxes, result.boxes.conf.tolist(), result.keypoints.xy.tolist(),
@@ -226,6 +231,10 @@ class Camera:
             if self.crop_namer:
                 whole = {plant: box for plant, box, *_, cut_off in sightings if not cut_off}
                 crops = dict(zip(whole, self.crop_namer.name(frame, list(whole.values()))))
+            self._keep(frame, now, [
+                {"id": plant, "place": places.get(plant), "box": [round(v) for v in box],
+                 "confidence": round(confidence, 3), "stem": [[round(v) for v in p] for p in keypoints],
+                 "crop": crops.get(plant)} for plant, box, confidence, keypoints, *_ in sightings])
             for plant, box, confidence, keypoints, kind, cut_off in sightings:
                 angle = None if cut_off else stem_angle(keypoints, box)
                 dry = result.names[int(kind)] == "dry" if knows_dry else None
@@ -238,6 +247,23 @@ class Camera:
             self.drive.arrange()
             self.drive.settle(now)
         self.publish(frame)
+
+    def _record(self, recorder):
+        if self.recorder:
+            self.recorder.close()
+        self.recorder = recorder
+
+    def _keep(self, frame, now, sightings):
+        """Save what the camera saw. A full disk must not stop the drive."""
+        if self.drive.source != "camera" or self.drive.state != "driving":
+            self._record(None)
+            return
+        try:
+            if not self.recorder:
+                self._record(Recorder(self.drive.path()))
+            self.recorder.add(frame, now, sightings)
+        except OSError as error:
+            print(f"This drive's pictures are not being saved: {error}")
 
     def publish(self, frame):
         """Make the picture available to everyone who has the page open."""

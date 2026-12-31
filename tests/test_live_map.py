@@ -195,3 +195,16 @@ def test_crop_is_named_by_most_sightings(drive):
     see(drive, 3, 90)
     assert [s["crop"] for s in drive.snapshot()["spots"]] == ["chilli", None, None]
     assert "1,chilli,upright" in drive.to_csv()
+
+
+def test_a_camera_drive_keeps_clean_pictures_and_sightings(drive, tmp_path):
+    cam = Camera("0", "unused.pt", drive)
+    drive.start("camera")
+    frame = np.zeros((72, 128, 3), np.uint8)
+    for n in range(10):
+        cam._keep(frame, n / 10, [])
+    drive.finish()
+    cam._keep(frame, 2, [])
+    assert cam.recorder is None
+    assert len(list(tmp_path.rglob("*_pictures/*.jpg"))) == 3
+    assert len(next(tmp_path.rglob("*_sightings.jsonl")).read_text().splitlines()) == 10

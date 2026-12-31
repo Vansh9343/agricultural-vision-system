@@ -248,11 +248,14 @@ class Drive:
             writer.writerow({**spot, "lean_degrees": lean, "source": snapshot["source"]})
         return out.getvalue()
 
+    def path(self):
+        """Where this drive is saved, without the file ending."""
+        return os.path.join(self.save_dir, f"drive_{self.started_at:%Y%m%d_%H%M%S}_{self.source}")
+
     def _save(self):
         """Keep the drive on disk, so a crash or flat battery doesn't lose it."""
         os.makedirs(self.save_dir, exist_ok=True)
-        name = f"drive_{self.started_at:%Y%m%d_%H%M%S}_{self.source}.json"
-        path = os.path.join(self.save_dir, name)
+        path = self.path() + ".json"
         with open(path + ".tmp", "w") as f:
             json.dump(self.snapshot(), f, indent=2)
         os.replace(path + ".tmp", path)

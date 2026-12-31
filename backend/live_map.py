@@ -166,6 +166,8 @@ def main():
     parser.add_argument("--camera", default="0",
                         help="camera number, stream address or video file (default 0)")
     parser.add_argument("--model", default=MODEL_PATH, help="detection model (default best1.pt)")
+    parser.add_argument("--dry", action="store_true",
+                        help="also report healthy or dry; only for a model trained on dry plants")
     parser.add_argument("--no-camera", action="store_true", help="demo only")
     parser.add_argument("--port", type=int, default=5000)
     args = parser.parse_args()
@@ -174,7 +176,7 @@ def main():
     camera = None
     if not args.no_camera:
         from camera import Camera
-        camera = Camera(args.camera, args.model, drive)
+        camera = Camera(args.camera, args.model, drive, args.dry)
         camera.start()
 
     key = secrets.token_urlsafe(9)

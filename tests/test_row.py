@@ -86,10 +86,10 @@ def test_missed_spot_shows_on_the_map_and_stays_removed(drive):
 
 
 def test_missed_spot_goes_away_when_a_plant_is_found_there(drive):
-    look(drive, {1: 100, 2: 400, 4: 1000})
-    assert statuses(drive) == ["upright", "upright", "empty", "upright"]
-    look(drive, {1: 100, 2: 400, 3: 700, 4: 1000})
-    assert statuses(drive) == ["upright"] * 4
+    look(drive, {1: 100, 2: 400, 4: 1000, 5: 1300})
+    assert statuses(drive) == ["upright", "upright", "empty", "upright", "upright"]
+    look(drive, {1: 100, 2: 400, 3: 700, 4: 1000, 5: 1300})
+    assert statuses(drive) == ["upright"] * 5
 
 
 def test_plant_that_comes_back_is_listed_once():
@@ -118,3 +118,9 @@ def test_all_plants_renamed_at_once_are_not_counted_again():
     row_map = RowMap()
     row_map.locate({1: (100, 100), 2: (400, 100)})
     assert row_map.locate({5: (90, 100), 6: (390, 100)}) == {5: 1, 6: 2}
+
+
+def test_scattered_plants_are_not_a_row_with_gaps():
+    row_map = RowMap()
+    row_map.locate({n: (x, 100) for n, x in enumerate([100, 130, 160, 600, 1000])})
+    assert {missed for _, missed in row_map.order(set(range(5)))} == {0}

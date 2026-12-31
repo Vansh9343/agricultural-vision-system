@@ -5,6 +5,7 @@ those views gives every plant one position along the row, in picture pixels.
 """
 
 import statistics
+from itertools import combinations
 
 # Positions settle quickly, and later views would only add drift.
 SETTLE_VIEWS = 30
@@ -19,6 +20,7 @@ class RowMap:
     def __init__(self):
         self.stretches = []  # each one: {plant: [position, views, width]}
         self.travel = []  # camera movement along each stretch, to know which end came first
+        self.together = set()  # pairs of plants seen in one picture
         self.offset = None
         self.current = None  # which stretch the camera is in
         self.blind = 0  # frames since plants were last seen
@@ -81,6 +83,7 @@ class RowMap:
             if views < SETTLE_VIEWS:
                 position = (position * views + here) / (views + 1)
             stretch[ids[i]] = [position, views + 1, width]
+        self.together.update(frozenset(pair) for pair in combinations(ids.values(), 2))
         return ids
 
     def _join(self, home, other, places):
@@ -98,6 +101,7 @@ class RowMap:
             twin = min((abs(position - at), p) for p, (at, _, _) in stretch.items())[1]
             if twin not in moved and not {plant, twin} <= places.keys() and abs(position - stretch[twin][0]) < min(width, stretch[twin][2]) / 2:
                 self.same[plant] = twin
+                self.together |= {pair - {plant} | {twin} for pair in self.together if plant in pair}
                 self.alias = {i: twin if p == plant else p for i, p in self.alias.items()}
             else:
                 stretch[plant] = [position, views, width]
@@ -110,14 +114,23 @@ class RowMap:
             line = sorted((stretch[p][0], p) for p in stretch if p in plants)
             lines.append(line[::-1] if travel < 0 else line)
         gaps = sorted(abs(b[0] - a[0]) for line in lines for a, b in zip(line, line[1:]))
-        # One gap alone can't show what is usual. The smaller half can, because
-        # missed spots only make gaps bigger.
-        usual = statistics.median(gaps[:(len(gaps) + 1) // 2]) if len(gaps) > 1 else None
+        usual = None
+        # Two gaps can't show which one is unusual. With more, the smaller half can,
+        # because missed spots only make gaps bigger.
+        if len(gaps) > 2:
+            widths = [stretch[p][2] for stretch in self.stretches for p in stretch if p in plants]
+            # Plants standing behind each other are closer than any row is planted.
+            usual = max(statistics.median(gaps[:(len(gaps) + 1) // 2]), statistics.median(widths))
+            regular = sum(usual / MISSED_FROM < gap < usual * MISSED_FROM for gap in gaps)
+            if regular * 3 < len(gaps) * 2:
+                usual = None  # These plants aren't standing in a row.
         result = []
         for line in lines:
             for n, (position, plant) in enumerate(line):
                 missed = 0
-                if n and usual:
+                # Only trust a distance measured inside one picture. Pieced together
+                # from several, it can be far off when the plants aren't in one row.
+                if n and usual and frozenset((plant, line[n - 1][1])) in self.together:
                     missed = int(abs(position - line[n - 1][0]) / usual + 2 - MISSED_FROM) - 1
                 result.append((plant, max(0, missed)))
         return result

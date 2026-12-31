@@ -137,7 +137,7 @@ pip install -r requirements.txt
 python backend/combined.py
 
 # Access web dashboard
-# Open browser: http://localhost:5000
+# Open browser: http://127.0.0.1:5000
 ```
 
 ### **🗺️ Live Sapling Map**
@@ -150,7 +150,7 @@ python backend/live_map.py --camera drive.mp4   # recorded drive
 python backend/live_map.py --no-camera          # demo only, no model needed
 ```
 
-Open http://localhost:5000 on the laptop to control the drive. Press **Let people watch** to show a QR code. Anyone on the same Wi-Fi or hotspot can scan it and see the live camera and map on their phone, but can't change anything. No internet is needed. If Windows asks, allow Python through the firewall on both private and public networks.
+Open http://127.0.0.1:5000 on the laptop to control the drive. Press **Let people watch** to show a QR code. Anyone on the same Wi-Fi or hotspot can scan it and see the live camera and map on their phone, but can't change anything. No internet is needed. If Windows asks, allow Python through the firewall on both private and public networks.
 
 To control the drive from a tablet, open the control link printed at the start, and keep that link private. Sensor scripts on another device must send its key in an `X-Key` header.
 

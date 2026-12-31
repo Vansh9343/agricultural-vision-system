@@ -51,7 +51,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .spot button:focus-visible { outline-offset: -4px; }
 .spot svg { width: 100%; height: 130px; flex: none; overflow: visible; }
 .spot .stem { transform-origin: 60px 122px; transition: transform .3s; }
-.spot.new .stem { animation: grow .45s ease-out; }
+.spot.new .stem { animation: grow .2s ease-out; }
 @keyframes grow { from { transform: rotate(0) scale(.1); } }
 .spot b { margin-top: 4px; font-size: 22px; line-height: 1.1; }
 .spot .label { font-size: 16px; font-weight: 500; line-height: 1.2; }

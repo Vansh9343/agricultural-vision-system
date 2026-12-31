@@ -19,6 +19,7 @@ FOLLOW_CONFIDENCE = 0.1
 IOU = 0.45
 REJOIN_SECONDS = 0.5
 RETRY_SECONDS = 2
+SPEED_FRAMES = 150  # Report the speed once, after this many pictures
 # People watching on phones share one Wi-Fi, so they get a smaller, slower picture.
 WATCH_WIDTH = 640
 WATCH_SECONDS = 1 / 8
@@ -133,13 +134,24 @@ class Camera:
         if isinstance(self.source, int):
             # Webcams start at 640x480, which is less sharp and a different shape
             # from the training clips. One that can't do this keeps its own size.
+            # Uncompressed, a USB webcam sends only about 10 of these a second.
+            capture.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
             capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
             capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+            capture.set(cv2.CAP_PROP_FPS, 30)
         frames = LatestFrame(capture)
+        count, since = 0, None
         try:
             while (frame := frames.read()) is not None:
                 self.process(frame, time.monotonic())
                 self._set("live")
+                # The first picture is slow, so start counting after it.
+                since = since or time.monotonic()
+                count += 1
+                if count == SPEED_FRAMES:
+                    speed = (count - 1) / (time.monotonic() - since)
+                    print(f"Checking {speed:.0f} pictures a second "
+                          f"at {frame.shape[1]}x{frame.shape[0]}.")
         finally:
             frames.close()
         self._set("error", "The camera stopped sending pictures. Trying to reconnect.")

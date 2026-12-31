@@ -1,3 +1,6 @@
+// Windows tries another address first for "localhost", which delays every update.
+if (location.hostname === "localhost") location.hostname = "127.0.0.1";
+
 const $ = id => document.getElementById(id);
 const ROW_NAMES = { one: "", left: "Left row", right: "Right row" };
 const seen = new Set();
@@ -217,5 +220,5 @@ document.addEventListener("click", event => {
 
 (async function poll() {
   await refresh();
-  setTimeout(poll, drive?.can_control ? 400 : 1000);
+  setTimeout(poll, drive?.can_control ? 100 : 500);
 })();

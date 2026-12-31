@@ -6,7 +6,7 @@ import cv2
 
 MODEL_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                           "models", "crops.pt")
-SIZE = 128
+SIZE = 160
 
 
 def cut_out(frame, box):

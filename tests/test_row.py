@@ -90,3 +90,12 @@ def test_missed_spot_goes_away_when_a_plant_is_found_there(drive):
     assert statuses(drive) == ["upright", "upright", "empty", "upright"]
     look(drive, {1: 100, 2: 400, 3: 700, 4: 1000})
     assert statuses(drive) == ["upright"] * 4
+
+
+def test_plant_that_comes_back_is_listed_once():
+    row_map = RowMap()
+    row_map.locate({1: (100, 100), 2: (400, 100)})
+    row_map.locate({5: (300, 100)})  # nothing links this view to the first one
+    row_map.locate({2: (380, 100)})
+    row_map.locate({2: (360, 100)})
+    assert row_map.order({1, 2, 5}) == [(1, 0), (2, 0), (5, 0)]

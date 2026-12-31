@@ -146,7 +146,8 @@ def test_webcam_is_asked_for_a_wide_picture(monkeypatch, drive):
 
         def read(self):
             self.reads += 1
-            return self.reads < 3, np.zeros((*list(self.size.values())[::-1], 3), np.uint8)
+            return self.reads < 3, np.zeros((self.size[camera.cv2.CAP_PROP_FRAME_HEIGHT],
+                                                  self.size[camera.cv2.CAP_PROP_FRAME_WIDTH], 3), np.uint8)
 
     monkeypatch.setattr(camera.cv2, "VideoCapture", Webcam)
     shapes = []
@@ -155,7 +156,9 @@ def test_webcam_is_asked_for_a_wide_picture(monkeypatch, drive):
     cam._run_live()
     assert set(shapes) <= {(720, 1280, 3)}
     assert Webcam.size == {camera.cv2.CAP_PROP_FRAME_WIDTH: 1280,
-                           camera.cv2.CAP_PROP_FRAME_HEIGHT: 720}
+                           camera.cv2.CAP_PROP_FRAME_HEIGHT: 720,
+                           camera.cv2.CAP_PROP_FOURCC: camera.cv2.VideoWriter_fourcc(*"MJPG"),
+                           camera.cv2.CAP_PROP_FPS: 30}
 
 
 def test_demo_drive(drive):

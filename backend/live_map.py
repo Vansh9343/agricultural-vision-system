@@ -178,7 +178,7 @@ def main():
         camera.start()
 
     key = secrets.token_urlsafe(9)
-    print(f"To control, on this computer: http://localhost:{args.port}")
+    print(f"To control, on this computer: http://127.0.0.1:{args.port}")
     if address := network_address():
         print(f"To watch, on the same Wi-Fi:  http://{address}:{args.port}")
         print(f"To control from a tablet:     http://{address}:{args.port}/?key={key}")

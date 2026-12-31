@@ -17,6 +17,7 @@ class RowMap:
         self.stretches = []  # each one: {plant: [position, views, width]}
         self.travel = []  # camera movement along each stretch, to know which end came first
         self.offset = None
+        self.current = None  # which stretch the camera is in
         self.alias = {}
 
     def locate(self, seen):
@@ -27,16 +28,26 @@ class RowMap:
         if not seen:
             return {}
         ids = {i: self.alias[i] for i in seen if i in self.alias}
-        stretch = self.stretches[-1] if self.stretches else {}
-        shifts = [stretch[p][0] - seen[i][0] for i, p in ids.items() if p in stretch]
-        if shifts:
-            offset = statistics.median(shifts)
-            self.travel[-1] += offset - self.offset
+        known = set(ids.values())
+        if self.current is None or not known & self.stretches[self.current].keys():
+            # A plant from an earlier stretch means the camera is back there.
+            back = [n for n, plants in enumerate(self.stretches) if known & plants.keys()]
+            came_back = bool(back)
+            self.current = back[-1] if back else None
+        else:
+            came_back = False
+        if self.current is not None:
+            stretch = self.stretches[self.current]
+            offset = statistics.median(stretch[p][0] - seen[i][0]
+                                       for i, p in ids.items() if p in stretch)
+            if not came_back:
+                self.travel[self.current] += offset - self.offset
         else:
             # Nothing links this view to the last one, so the distance is unknown.
             offset, stretch = 0.0, {}
             self.stretches.append(stretch)
             self.travel.append(0.0)
+            self.current = len(self.stretches) - 1
         self.offset = offset
 
         for i, (x, width) in seen.items():

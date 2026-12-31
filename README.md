@@ -140,6 +140,33 @@ python backend/combined.py
 # Open browser: http://localhost:5000
 ```
 
+### **🗺️ Live Sapling Map**
+Drive past a row and watch each sapling appear in the browser, green if upright and red if it needs attention.
+
+```bash
+python backend/live_map.py                      # built-in or USB camera
+python backend/live_map.py --camera 1           # second camera
+python backend/live_map.py --camera drive.mp4   # recorded drive
+python backend/live_map.py --no-camera          # demo only, no model needed
+```
+
+Open http://localhost:5000 on the laptop to control the drive. Press **Let people watch** to show a QR code. Anyone on the same Wi-Fi or hotspot can scan it and see the live camera and map on their phone, but can't change anything. No internet is needed. If Windows asks, allow Python through the firewall on both private and public networks.
+
+To control the drive from a tablet, open the control link printed at the start, and keep that link private. Sensor scripts on another device must send its key in an `X-Key` header.
+
+ **Run demo** plays a simulated drive, which is always labelled as demo data.
+
+- **Upright** means within 30° of vertical in the camera picture, so mount the camera level and facing the plants from the side.
+- **Unclear** means the plant was seen but its stem could not be read reliably. Check it by hand.
+- **Missing plants** are only found when the buggy reports its distance. Send it from a wheel sensor or GPS script, then fill in the metres between plants on the page:
+
+```bash
+curl -X POST http://localhost:5000/api/position -H "Content-Type: application/json" \
+     -d '{"distance_m": 3.4, "lat": 18.5204, "lon": 73.8567}'
+```
+
+Each drive is saved in `data/drives/`. Anyone on the same Wi-Fi can watch the camera, so use your own hotspot with a password. Many phone hotspots only allow 5 to 10 devices, so use a Wi-Fi router for a bigger crowd. Run the tests with `pip install pytest`, then `python -m pytest tests`.
+
 ### **📱 Mobile App Setup**
 ```bash
 # Navigate to mobile app

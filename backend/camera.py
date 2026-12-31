@@ -12,7 +12,8 @@ import cv2
 from crops import MODEL_PATH as CROPS_PATH, CropNamer
 from stem import is_upright, stem_angle
 
-CONFIDENCE = 0.5  # Needed for a sighting to count
+CONFIDENCE = 0.5  # Needed for a plant's first sighting to count
+KEEP_CONFIDENCE = 0.25  # Enough for a plant that was already found, so its box doesn't flicker
 # Weaker sightings still help follow a plant. Without them, a plant whose
 # confidence flickers around 0.5 is lost and then counted twice.
 FOLLOW_CONFIDENCE = 0.1
@@ -89,6 +90,7 @@ class Camera:
         self.crop_namer = None
         self.tracked_run = None
         self.rejoiner = Rejoiner()
+        self.found = set()  # plants sighted with full confidence
         self.status = "starting"  # starting, ready, live or error
         self.message = "Loading the detection model"
         self.jpeg = None
@@ -185,6 +187,7 @@ class Camera:
                 tracker.reset()
             self.tracked_run = self.drive.run
             self.rejoiner = Rejoiner()
+            self.found = set()
         result = self.model.track(frame, persist=True, tracker="bytetrack.yaml",
                                   conf=FOLLOW_CONFIDENCE, iou=IOU,
                                   agnostic_nms=True,  # One plant can't be healthy and dry at once
@@ -200,10 +203,13 @@ class Camera:
             for track_id, box, confidence, keypoints, kind in zip(
                     ids, boxes, result.boxes.conf.tolist(), result.keypoints.xy.tolist(),
                     result.boxes.cls.tolist()):
+                plant = plant_ids[track_id]
                 if confidence >= CONFIDENCE:
+                    self.found.add(plant)
+                if plant in self.found and confidence >= KEEP_CONFIDENCE:
                     # A plant cut off by the side of the picture gives a wrong angle.
                     cut_off = box[0] <= 2 or box[2] >= width - 2
-                    sightings.append((plant_ids[track_id], box, confidence, keypoints, kind, cut_off))
+                    sightings.append((plant, box, confidence, keypoints, kind, cut_off))
             places = {}
             if recording:
                 places = self.drive.locate({

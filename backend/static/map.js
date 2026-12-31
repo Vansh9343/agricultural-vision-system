@@ -131,7 +131,7 @@ function drawText() {
   if (live && $("video").hidden) playVideo();
   if (!live && !$("video").hidden) $("video").removeAttribute("src");
   $("video").hidden = !live;
-  $("camera-text").textContent = live ? "" : camera.status === "off" ? `No camera is connected.${drive.can_control ? " You can still run the demo." : ""}` : camera.message;
+  $("camera-text").textContent = live ? (driving || !drive.can_control ? "" : "Not counting yet. Press Start drive to put plants on the map.") : camera.status === "off" ? `No camera is connected.${drive.can_control ? " You can still run the demo." : ""}` : camera.message;
 }
 
 // Phones that only watch get a lighter picture, so a hotspot can carry many.

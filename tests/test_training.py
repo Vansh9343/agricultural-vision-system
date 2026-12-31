@@ -100,3 +100,11 @@ def test_ready_labels_never_replace_your_own(tmp_path):
     assert add_labels(field, source) == (1, 1, 1)
     assert len(read_labels(label_path(mine))) == 1
     assert label_path(new).exists()
+
+
+def test_mixed_pictures_are_only_trained_on(tmp_path):
+    labelled = {add(tmp_path, "hall", f"clip{c}_{n}.jpg", [PLANT]): [PLANT] for c in range(6) for n in range(3)}
+    mixed = {add(tmp_path, "mixed", f"mixed_{n}.jpg", [PLANT]): [PLANT] for n in range(20)}
+    train_part, val, _ = split({**labelled, **mixed})
+    assert set(mixed) <= set(train_part) and val and not set(mixed) & set(val)
+    assert val == split(labelled)[1]

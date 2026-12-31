@@ -20,6 +20,7 @@ NAMES = {0: "healthy", 1: "dry"}
 POINTS = 4  # Along the stem, top to bottom
 COLUMNS = 5 + POINTS * 3  # class, box centre and size, then x, y, visible per point
 VAL_SHARE = 0.15
+MIXED = "mixed"  # Made by mix_pictures.py: trained on, but never measured on.
 
 
 def is_test(place):
@@ -92,9 +93,10 @@ def split(labelled):
     val. Otherwise the scores during training would look far too good.
     """
     test = [p for p in labelled if is_test(p.parent.name)]
+    mixed = [p for p in labelled if p.parent.name == MIXED]
     clips = {}
     for picture in labelled:
-        if not is_test(picture.parent.name):
+        if not is_test(picture.parent.name) and picture.parent.name != MIXED:
             clips.setdefault(clip_of(picture), []).append(picture)
 
     train, val = [], []
@@ -108,4 +110,4 @@ def split(labelled):
             to_val = taken < wanted and i < len(group) - 1
             (val if to_val else train).extend(clips[clip])
             taken += len(clips[clip]) if to_val else 0
-    return sorted(train), sorted(val), sorted(test)
+    return sorted(train + mixed), sorted(val), sorted(test)

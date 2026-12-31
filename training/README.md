@@ -89,6 +89,12 @@ Each picture is saved when you press Enter, so you can stop at any time. To shar
 python training/add_labels.py
 ```
 
+**Make practice pictures with messy backgrounds.** A detector that only saw plain walls and floors misses plants in front of bags, benches or people. This cuts out your labelled plants and puts them in front of other pictures, some with the pot below the edge:
+
+```bash
+python training/mix_pictures.py --backgrounds path/to/any/pictures/without/saplings
+```
+
 ## 5. Train overnight
 
 Check the labels first. This takes seconds, and names any picture that needs fixing:

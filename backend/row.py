@@ -10,6 +10,9 @@ import statistics
 SETTLE_VIEWS = 30
 # Hand-planted rows are uneven, so a gap must be this many times the usual one.
 MISSED_FROM = 1.7
+# After this many frames without plants, the camera may have moved too far to
+# trust that a plant in the same place is the same one.
+BLIND_FRAMES = 5
 
 
 class RowMap:
@@ -18,6 +21,7 @@ class RowMap:
         self.travel = []  # camera movement along each stretch, to know which end came first
         self.offset = None
         self.current = None  # which stretch the camera is in
+        self.blind = 0  # frames since plants were last seen
         self.alias = {}
         self.same = {}  # plant counted by mistake -> the plant it really is
 
@@ -27,8 +31,20 @@ class RowMap:
         A tracker id that appears where a known plant stands is that plant again.
         """
         if not seen:
+            self.blind += 1
             return {}
         ids = {i: self.alias[i] for i in seen if i in self.alias}
+        if not ids and self.stretches and self.blind <= BLIND_FRAMES:
+            # The tracker renamed every plant at once, but the camera has hardly moved.
+            stretch = self.stretches[self.current]
+            for i, (x, width) in seen.items():
+                near = [(abs(x + self.offset - position), plant)
+                        for plant, (position, _, other) in stretch.items()
+                        if plant not in ids.values()
+                        and abs(x + self.offset - position) < max(width, other) / 2]
+                if near:
+                    ids[i] = self.alias[i] = min(near)[1]
+        self.blind = 0
         known = set(ids.values())
         # Every stretch with a plant in this view is really one and the same stretch.
         # The camera may have gone back to an earlier one.

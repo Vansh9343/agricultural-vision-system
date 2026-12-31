@@ -195,7 +195,9 @@ class Camera:
         height, width = frame.shape[:2]
         # The demo simulates its own plants, so real sightings must stay out of it.
         recording = self.drive.source != "demo"
-        if result.boxes.id is not None:
+        if result.boxes.id is None:
+            self.drive.locate({})  # Tells the row map that a frame passed without plants
+        else:
             ids, boxes = result.boxes.id.int().tolist(), result.boxes.xyxy.tolist()
             plant_ids = self.rejoiner.resolve(dict(zip(ids, boxes)), now)
             knows_dry = "dry" in result.names.values()  # best1.pt only knows "sapling"

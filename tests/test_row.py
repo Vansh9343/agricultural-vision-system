@@ -104,9 +104,17 @@ def test_plant_that_comes_back_is_listed_once():
 def test_views_joined_later_become_one_row():
     row_map = RowMap()
     row_map.locate({1: (100, 100), 2: (400, 100)})
+    for _ in range(10):
+        row_map.locate({})
     row_map.locate({8: (100, 100), 9: (400, 100)})  # really plants 2 and 3, after a jump
     row_map.locate({2: (90, 100), 9: (390, 100)})
     row_map.locate({2: (80, 100), 9: (380, 100)})
     assert row_map.same == {8: 2} or row_map.same == {2: 8}
     assert [plant for plant, _ in row_map.order({1, 2, 8, 9})] in ([1, 2, 9], [1, 8, 9])
     assert len(row_map.stretches) == 1
+
+
+def test_all_plants_renamed_at_once_are_not_counted_again():
+    row_map = RowMap()
+    row_map.locate({1: (100, 100), 2: (400, 100)})
+    assert row_map.locate({5: (90, 100), 6: (390, 100)}) == {5: 1, 6: 2}

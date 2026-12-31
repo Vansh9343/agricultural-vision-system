@@ -5,6 +5,8 @@ import os
 import threading
 import time
 
+# Without this, Windows can take minutes to open a webcam. Must be set before cv2 loads.
+os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")
 import cv2
 
 from crops import MODEL_PATH as CROPS_PATH, CropNamer
@@ -122,6 +124,7 @@ class Camera:
         self.status, self.message = status, message
 
     def _run_live(self):
+        self._set("starting", "Opening the camera. This can take a few minutes.")
         capture = cv2.VideoCapture(self.source)
         if not capture.isOpened():
             self._set("error", f"Camera {self.source} did not open. Check the cable, "

@@ -37,16 +37,16 @@ const PLANTS = {
 };
 const PIT = '<ellipse class="pit" cx="70" cy="180" rx="44" ry="11"/>';
 
-const WHEEL = '<g class="wheel"><circle r="33" fill="var(--violet)"/><circle r="33" fill="none" stroke="var(--violet)" stroke-width="7" stroke-dasharray="9 5.8"/><circle r="17" fill="var(--sky)"/><path d="M0-16V16M-16 0H16M-11-11L11 11M-11 11L11-11" stroke="var(--violet)" stroke-width="4"/><circle r="5" fill="var(--violet)"/></g>';
+const WHEEL = '<g class="wheel"><circle r="33" fill="var(--earth)"/><circle r="33" fill="none" stroke="var(--earth)" stroke-width="7" stroke-dasharray="9 5.8"/><circle r="17" fill="var(--sky)"/><path d="M0-16V16M-16 0H16M-11-11L11 11M-11 11L11-11" stroke="var(--earth)" stroke-width="4"/><circle r="5" fill="var(--earth)"/></g>';
 const BUGGY = SVG("0 0 270 180", `
   <path class="view" d="M66 32L-64 180H40z"/>
-  <g fill="none" stroke="var(--violet)" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"><path d="M96 118L116 48M146 118L158 42M58 122L88 86"/></g>
-  <path d="M100 118c0-22 4-34 16-34s14 14 16 22l22 4v10z" fill="var(--violet)"/>
-  <circle cx="130" cy="66" r="15" fill="var(--sky)"/><path d="M131 62h15a15 15 0 0 1-2 11h-13z" fill="var(--violet)"/>
-  <path d="M120 84c12-4 22 2 26 14l18 2" stroke="var(--violet)" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <g fill="none" stroke="var(--earth)" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"><path d="M96 118L116 48M146 118L158 42M58 122L88 86"/></g>
+  <path d="M100 118c0-22 4-34 16-34s14 14 16 22l22 4v10z" fill="var(--earth)"/>
+  <circle cx="130" cy="66" r="15" fill="var(--sky)"/><path d="M131 62h15a15 15 0 0 1-2 11h-13z" fill="var(--earth)"/>
+  <path d="M120 84c12-4 22 2 26 14l18 2" stroke="var(--earth)" stroke-width="10" fill="none" stroke-linecap="round"/>
   <path d="M178 88L236 106 232 124H168z" fill="var(--orange)"/><path d="M192 98l26 8-2 10h-24z" fill="var(--sky)"/>
   <g fill="none" stroke="var(--orange)" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><path d="M46 122H232L180 86L156 36L92 40L78 122M92 40L58 118M180 86L168 122"/></g>
-  <path d="M74 40V24" stroke="var(--violet)" stroke-width="5"/><rect x="58" y="14" width="30" height="19" rx="4" fill="var(--violet)"/><circle cx="61" cy="24" r="6" fill="var(--orange)"/>
+  <path d="M74 40V24" stroke="var(--earth)" stroke-width="5"/><rect x="58" y="14" width="30" height="19" rx="4" fill="var(--earth)"/><circle cx="61" cy="24" r="6" fill="var(--orange)"/>
   <g transform="translate(58 144)">${WHEEL}</g><g transform="translate(214 144)">${WHEEL}</g>`);
 
 const HILLS = [

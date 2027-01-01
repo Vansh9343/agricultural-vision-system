@@ -2,24 +2,24 @@
 :root {
   --soil: 128px;
   --edge: var(--s5);
-  --pale: color-mix(in srgb, var(--violet) 16%, var(--sky));
+  --pale: color-mix(in srgb, var(--earth) 16%, var(--sky));
 }
-.tag { background: var(--violet); color: var(--sky); }
-:is(.tilted, .dry, .empty).tag { background: var(--orange); color: var(--violet); }
-.unclear.tag { background: var(--pale); color: var(--violet); box-shadow: inset 0 0 0 2px var(--violet); }
+.tag { background: var(--earth); color: var(--sky); }
+:is(.tilted, .dry, .empty).tag { background: var(--orange); color: var(--earth); }
+.unclear.tag { background: var(--pale); color: var(--earth); box-shadow: inset 0 0 0 2px var(--earth); }
 
-#demo-note, #offline-note { padding: var(--s1) var(--edge); background: var(--violet); color: var(--sky); font: var(--label); }
-#offline-note, #error { background: var(--orange); color: var(--violet); }
+#demo-note, #offline-note { padding: var(--s1) var(--edge); background: var(--earth); color: var(--sky); font: var(--label); }
+#offline-note, #error { background: var(--orange); color: var(--earth); }
 #error { padding: var(--s2); border-radius: 16px; }
 
 header { display: flex; gap: var(--s2); justify-content: space-between; align-items: center; padding: var(--s2) var(--edge) var(--s3); }
 header div { display: flex; gap: var(--s2); }
 
 main { display: grid; grid-template-columns: minmax(0, 1fr); }
-#camera { position: relative; display: grid; place-items: center; min-height: 200px; margin: 0 var(--edge); overflow: hidden; border-radius: 16px; background: var(--violet); color: var(--sky); }
+#camera { position: relative; display: grid; place-items: center; min-height: 200px; margin: 0 var(--edge); overflow: hidden; border-radius: 16px; background: var(--earth); color: var(--sky); }
 #video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #camera-text { position: relative; padding: var(--s3); text-align: center; text-wrap: balance; }
-#video:not([hidden]) + #camera-text { align-self: start; margin: var(--s2); padding: var(--s1) var(--s2); border-radius: 8px; background: var(--violet); font: var(--label); }
+#video:not([hidden]) + #camera-text { align-self: start; margin: var(--s2); padding: var(--s1) var(--s2); border-radius: 8px; background: var(--earth); font: var(--label); }
 #video:not([hidden]) + #camera-text:empty, #camera-text:empty { display: none; }
 
 #report { display: flex; flex-direction: column; gap: var(--s3); min-height: 0; padding: var(--s3) var(--edge) var(--s4); }
@@ -37,20 +37,20 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); }
 #setup legend { margin-bottom: var(--s1); }
 #setup fieldset label { position: relative; }
 #setup fieldset input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-#setup fieldset span { display: flex; align-items: center; min-height: 48px; padding: var(--s1) var(--s2); border: 2px solid var(--violet); border-radius: 16px; transition: background-color .15s, color .15s; }
+#setup fieldset span { display: flex; align-items: center; min-height: 48px; padding: var(--s1) var(--s2); border: 2px solid var(--earth); border-radius: 16px; transition: background-color .15s, color .15s; }
 #setup fieldset label:hover span { background: var(--pale); }
 #setup fieldset label:active span { translate: 0 4px; }
-#setup input:checked + span { background: var(--violet) !important; color: var(--sky); }
+#setup input:checked + span { background: var(--earth) !important; color: var(--sky); }
 #setup input:focus-visible + span { outline: 4px solid var(--orange); outline-offset: 4px; }
-#setup input[type=number] { display: block; width: 8em; height: 48px; margin-top: var(--s1); padding: 0 var(--s2); border: 2px solid var(--violet); border-radius: 16px; background: none; color: inherit; font: inherit; }
+#setup input[type=number] { display: block; width: 8em; height: 48px; margin-top: var(--s1); padding: 0 var(--s2); border: 2px solid var(--earth); border-radius: 16px; background: none; color: inherit; font: inherit; }
 
 #attention { display: flex; flex-direction: column; gap: var(--s1); }
 #attention-empty:empty { display: none; }
 #attention-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 256px), 1fr)); gap: var(--s1) var(--s2); }
 #attention-list button { width: 100%; min-height: 72px; justify-content: start; gap: var(--s2); padding: var(--s1); border-color: transparent; box-shadow: none; text-align: left; white-space: normal; }
-@media (hover: hover) { #attention-list button:hover { transform: none; border-color: var(--violet); } }
+@media (hover: hover) { #attention-list button:hover { transform: none; border-color: var(--earth); } }
 #attention-list button:active { transform: translateY(4px); }
-#attention-list button[aria-current=true] { --face: var(--violet); --text: var(--sky); }
+#attention-list button[aria-current=true] { --face: var(--earth); --text: var(--sky); }
 #attention-list button:focus-visible { outline-offset: -4px; }
 #attention-list .tag { flex: none; display: grid; place-items: center; min-width: 48px; height: 48px; padding: 0 var(--s1); border-radius: 8px; font: var(--label); }
 #attention-list strong { display: block; font: var(--label); }
@@ -63,11 +63,11 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); }
 .field h2 { position: absolute; z-index: 1; top: var(--s2); right: var(--edge); }
 .sky { position: absolute; inset: 0 0 calc(var(--soil) - 2px); }
 .hill { position: absolute; left: 0; bottom: 0; width: max(130%, 1400px); height: 72%; }
-.hill-0 { fill: color-mix(in srgb, var(--violet) 10%, var(--sky)); } .hill-1 { fill: color-mix(in srgb, var(--violet) 22%, var(--sky)); }
+.hill-0 { fill: color-mix(in srgb, var(--earth) 10%, var(--sky)); } .hill-1 { fill: color-mix(in srgb, var(--earth) 22%, var(--sky)); }
 .scroller { position: absolute; inset: 0; overflow: auto hidden; scrollbar-width: none; }
 .scroller::-webkit-scrollbar { display: none; }
 .track { position: relative; min-width: 100%; height: 100%; overflow: hidden; }
-.soil { position: absolute; inset: auto 0 0; height: var(--soil); background: var(--violet); }
+.soil { position: absolute; inset: auto 0 0; height: var(--soil); background: var(--earth); }
 
 .spot { position: absolute; inset: 0 auto 0 0; width: var(--gap); transition: transform .4s ease-out; }
 .spot button { position: absolute; inset: 0; display: block; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; white-space: normal; transform: none; }
@@ -77,23 +77,23 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); }
 .spot button:active .plant { transform: translateY(4px); }
 .plant svg { position: absolute; bottom: 0; left: 50%; height: min(100%, var(--gap) * 1.5); aspect-ratio: 140 / 180; transform: translateX(-50%); overflow: visible; }
 .lean { transform-origin: 70px 180px; transition: transform .3s; }
-.spot { --leaf-a: color-mix(in srgb, var(--violet) 72%, var(--sky)); --leaf-b: var(--violet); --fruit: var(--sky); }
-.spot:is(.tilted, .dry) { --leaf-a: var(--orange); --leaf-b: color-mix(in srgb, var(--violet) 28%, var(--orange)); --fruit: var(--violet); }
-.spot.unclear { --leaf-a: color-mix(in srgb, var(--violet) 30%, var(--sky)); --leaf-b: color-mix(in srgb, var(--violet) 42%, var(--sky)); }
+.spot { --leaf-a: color-mix(in srgb, var(--earth) 72%, var(--sky)); --leaf-b: var(--earth); --fruit: var(--sky); }
+.spot:is(.tilted, .dry) { --leaf-a: var(--orange); --leaf-b: color-mix(in srgb, var(--earth) 28%, var(--orange)); --fruit: var(--earth); }
+.spot.unclear { --leaf-a: color-mix(in srgb, var(--earth) 30%, var(--sky)); --leaf-b: color-mix(in srgb, var(--earth) 42%, var(--sky)); }
 .stem { fill: none; stroke: var(--leaf-b); stroke-width: 6; stroke-linecap: round; }
 .stalk { fill: none; stroke: var(--leaf-b); stroke-width: 3; }
 .leaf-a { fill: var(--leaf-a); } .leaf-b { fill: var(--leaf-b); }
 .fruit { stroke: var(--leaf-b); stroke-width: 2; }
 .shade { fill: none; }
-.pit { fill: var(--violet); stroke: var(--orange); stroke-width: 5; stroke-dasharray: 12 8; }
+.pit { fill: var(--earth); stroke: var(--orange); stroke-width: 5; stroke-dasharray: 12 8; }
 
 /* Plant tags, like the ones stuck in nursery pots. */
-.spot .tag { position: absolute; left: 4px; right: 4px; top: calc(100% - var(--soil) + 8px); min-height: 104px; padding: var(--s2) 0 0; clip-path: polygon(0 8px, calc(50% - 8px) 8px, 50% 0, calc(50% + 8px) 8px, 100% 8px, 100% 100%, 0 100%); background: var(--sky); color: var(--violet); font: var(--label); text-align: center; transition: background-color .3s; }
+.spot .tag { position: absolute; left: 4px; right: 4px; top: calc(100% - var(--soil) + 8px); min-height: 104px; padding: var(--s2) 0 0; clip-path: polygon(0 8px, calc(50% - 8px) 8px, 50% 0, calc(50% + 8px) 8px, 100% 8px, 100% 100%, 0 100%); background: var(--sky); color: var(--earth); font: var(--label); text-align: center; transition: background-color .3s; }
 .spot:is(.tilted, .dry, .empty) .tag { background: var(--orange); }
-.spot.unclear .tag { background: color-mix(in srgb, var(--violet) 45%, var(--sky)); color: var(--sky); }
+.spot.unclear .tag { background: color-mix(in srgb, var(--earth) 45%, var(--sky)); color: var(--sky); }
 .spot .tag b { display: block; font: inherit; }
 .spot .tag span { white-space: pre-line; }
-.spot button[aria-current=true] .tag { box-shadow: inset 0 -8px var(--violet), inset 0 -12px var(--sky); }
+.spot button[aria-current=true] .tag { box-shadow: inset 0 -8px var(--earth), inset 0 -12px var(--sky); }
 .spot.new .plant svg { animation: grow .3s ease-out; transform-origin: 50% 100%; }
 @keyframes grow { from { transform: translateX(-50%) scale(.15); } }
 
@@ -109,8 +109,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); }
 .watching :is(#start, #demo, #finish, #setup, #share, #remove) { display: none !important; }
 .watching #actions, [data-public] #download { display: none !important; }
 
-#watch { width: min(560px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); padding: var(--s4); border: 0; border-radius: 16px; background: var(--sky); color: var(--violet); }
-#watch::backdrop { background: color-mix(in srgb, var(--violet) 80%, transparent); }
+#watch { width: min(560px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); padding: var(--s4); border: 0; border-radius: 16px; background: var(--sky); color: var(--earth); }
+#watch::backdrop { background: color-mix(in srgb, var(--earth) 80%, transparent); }
 #watch h2 { margin-bottom: var(--s1); }
 #watch-code { display: block; width: 100%; max-width: 288px; margin: var(--s2) auto; border-radius: 8px; }
 #watch-address { text-align: center; overflow-wrap: anywhere; }
@@ -121,7 +121,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1000px) {
   main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   #camera { margin: 0 0 var(--s3) var(--edge); }
-  #report { gap: var(--s2); padding: var(--s1) var(--edge) var(--s3) var(--s4); overflow-y: auto; scrollbar-color: var(--violet) transparent; }
+  #report { gap: var(--s2); padding: var(--s1) var(--edge) var(--s3) var(--s4); overflow-y: auto; scrollbar-color: var(--earth) transparent; }
   #report { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; }
   #report > * { grid-column: 1 / 3; }
   #headline, #subline { grid-column: 1 !important; }

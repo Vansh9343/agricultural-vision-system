@@ -3,7 +3,7 @@
 import * as T from "./vendor/three.js";
 
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const SKY = new T.Color(css("--sky")), VIOLET = new T.Color(css("--violet")), ORANGE = new T.Color(css("--orange"));
+const SKY = new T.Color(css("--sky")), EARTH = new T.Color(css("--earth")), ORANGE = new T.Color(css("--orange"));
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const mix = (a, b, t) => a.clone().lerp(b, t);
 const GAP = 2.5, TRAVEL = GAP * 6;
@@ -56,12 +56,12 @@ function start() {
   // Sky
   const sky = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
     depthTest: false, depthWrite: false,
-    uniforms: { sky: { value: SKY }, violet: { value: VIOLET }, orange: { value: ORANGE }, day: { value: 0 }, sun: { value: 0 }, horizon: { value: .3 } },
+    uniforms: { sky: { value: SKY }, earth: { value: EARTH }, orange: { value: ORANGE }, day: { value: 0 }, sun: { value: 0 }, horizon: { value: .3 } },
     vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 1., 1.); }",
-    fragmentShader: `uniform vec3 sky, violet, orange; uniform float day, horizon; varying vec2 at;
+    fragmentShader: `uniform vec3 sky, earth, orange; uniform float day, horizon; varying vec2 at;
       void main() {
         float up = clamp((at.y - horizon) / (1. - horizon), 0., 1.);
-        vec3 night = mix(violet, sky, .5 * pow(1. - up, 4.));
+        vec3 night = mix(earth, sky, .5 * pow(1. - up, 4.));
         vec3 dawn = mix(sky, orange, .28 * pow(1. - up, 4.));
         gl_FragColor = vec4(mix(night, dawn, day), 1.);
         #include <colorspace_fragment>
@@ -83,7 +83,7 @@ function start() {
   scene.add(stars, sun, moon);
 
   // Ground and hills
-  const flat = () => new T.MeshBasicMaterial({ color: VIOLET });
+  const flat = () => new T.MeshBasicMaterial({ color: EARTH });
   const ground = new T.Mesh(new T.PlaneGeometry(300, 60), flat());
   ground.rotation.x = -Math.PI / 2;
   ground.position.z = -18;
@@ -126,7 +126,7 @@ function start() {
   for (const z of [-5, -10.5, -17]) for (let i = -6; i < 22; i++) grow(i * GAP + z * .13, z, (random() - .5) * 12, parts.far, i % 2 ? 0 : 2);
   const paint = {};
   for (const [name, { stems, leaves }] of Object.entries(parts)) {
-    paint[name] = new T.MeshLambertMaterial({ color: name === "help" ? ORANGE : VIOLET, side: T.DoubleSide });
+    paint[name] = new T.MeshLambertMaterial({ color: name === "help" ? ORANGE : EARTH, side: T.DoubleSide });
     for (const [shape, list] of [[stem, stems], [leaf, leaves]]) {
       const mesh = new T.InstancedMesh(shape, paint[name], list.length);
       list.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
@@ -144,7 +144,7 @@ function start() {
 
   // What the glass reflects: a dusk sky with one warm window.
   const room = new T.Scene();
-  room.add(new T.Mesh(new T.SphereGeometry(10, 16, 12), new T.MeshBasicMaterial({ color: mix(VIOLET, SKY, .55), side: T.BackSide })));
+  room.add(new T.Mesh(new T.SphereGeometry(10, 16, 12), new T.MeshBasicMaterial({ color: mix(EARTH, SKY, .55), side: T.BackSide })));
   for (const [x, y, size, color] of [[-5, 5, 3, SKY], [6, 1, 1.6, ORANGE]]) {
     const pane = new T.Mesh(new T.PlaneGeometry(size, size * 2), new T.MeshBasicMaterial({ color: color.clone().multiplyScalar(5), side: T.DoubleSide }));
     pane.position.set(x, y, 5);
@@ -188,9 +188,9 @@ function start() {
     for (const [x, y, dx, dy] of [[l, t, 1, 1], [r, t, -1, 1], [l, b, 1, -1], [r, b, -1, -1]]) {
       pen.beginPath(); pen.moveTo(x + dx * c, y); pen.lineTo(x, y); pen.lineTo(x, y + dy * c); pen.stroke();
     }
-    pen.fillStyle = help ? css("--orange") : css("--violet");
+    pen.fillStyle = help ? css("--orange") : css("--earth");
     pen.beginPath(); pen.roundRect(16, 16, W - 32, TAG - 8, 8); pen.fill();
-    pen.fillStyle = help ? css("--violet") : css("--sky");
+    pen.fillStyle = help ? css("--earth") : css("--sky");
     pen.textBaseline = "middle";
     pen.font = '30px "League Gothic"';
     pen.fillText(lean === null ? "No plant" : help ? `Tilted ${Math.abs(lean)}°` : `Upright, ${Math.abs(lean)}° lean`, 32, 48);
@@ -282,10 +282,10 @@ function start() {
     moon.position.set(x + (phone ? 4 : 15), (phone ? 7 : 15) - now.sun * 22, -47);
     sun.position.set(x + (phone ? 3.5 : 11), -6 + now.sun * (phone ? 9 : 16), -46);
     ground.position.x = x;
-    ground.material.color.copy(mix(VIOLET, SKY, .42 * day));
-    for (const hill of hills) hill.material.color.copy(mix(mix(VIOLET, SKY, hill.userData.pale * .3), mix(VIOLET, SKY, hill.userData.pale), day));
-    paint.fine.color.copy(mix(mix(VIOLET, SKY, .7), VIOLET, day));
-    paint.far.color.copy(mix(mix(VIOLET, SKY, .3), mix(VIOLET, SKY, .55), day));
+    ground.material.color.copy(mix(EARTH, SKY, .42 * day));
+    for (const hill of hills) hill.material.color.copy(mix(mix(EARTH, SKY, hill.userData.pale * .3), mix(EARTH, SKY, hill.userData.pale), day));
+    paint.fine.color.copy(mix(mix(EARTH, SKY, .7), EARTH, day));
+    paint.far.color.copy(mix(mix(EARTH, SKY, .3), mix(EARTH, SKY, .55), day));
     card.scale.setScalar(unit * scale);
     // Through the same shifted view as everything else.
     ray.set(at.x / wide * 2, at.y / high * 2, .5).unproject(camera).sub(camera.position);

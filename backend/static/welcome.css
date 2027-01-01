@@ -1,4 +1,4 @@
-html { background: var(--violet); }
+html { background: var(--earth); }
 body { transition: color .3s; }
 /* Shown by itself if the 3D can't start. */
 .night { color: var(--sky); }

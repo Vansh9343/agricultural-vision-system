@@ -148,3 +148,6 @@ mobile_app/.packages
 mobile_app/.pub-cache/
 mobile_app/.pub/
 mobile_app/build/
+# Public site
+.wrangler/
+data/public_site_key.txt

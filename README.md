@@ -168,6 +168,29 @@ curl -X POST http://localhost:5000/api/position -H "Content-Type: application/js
      -d '{"distance_m": 3.4, "lat": 18.5204, "lon": 73.8567}'
 ```
 
+#### Public link
+
+The map can also go on a public link that works on any network. The camera and model stay on the laptop, which sends the map and a small camera picture to a free Cloudflare site. People there can only watch.
+
+Set it up once. You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up) and [Node.js](https://nodejs.org) 22 or newer:
+
+```bash
+cd cloud
+npx wrangler@4 login     # opens the browser to sign in
+npx wrangler@4 deploy    # prints your link, ending in .workers.dev
+```
+
+Then start the map with that link:
+
+```bash
+pip install -r requirements.txt
+python backend/live_map.py --public https://sapling-check.NAME.workers.dev
+```
+
+Anyone with the link can see the live camera while the map is running with `--public`. Close the program to stop sharing. The last map stays on the site, but the camera picture doesn't. If the internet drops, the laptop's own map keeps working and the link reconnects by itself.
+
+The site only accepts the first laptop that connects to it. That laptop's key is in `data/public_site_key.txt`, so connect it right after you deploy, and never share that file. To use another laptop, copy the file to it.
+
 Each drive is saved in `data/drives/`. Anyone on the same Wi-Fi can watch the camera, so use your own hotspot with a password. Many phone hotspots only allow 5 to 10 devices, so use a Wi-Fi router for a bigger crowd. Run the tests with `pip install pytest`, then `python -m pytest tests`.
 
 ### **🎯 Train on Your Own Saplings**

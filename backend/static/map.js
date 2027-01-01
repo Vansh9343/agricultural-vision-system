@@ -1,6 +1,9 @@
 // Windows tries another address first for "localhost", which delays every update.
 if (location.hostname === "localhost") location.hostname = "127.0.0.1";
 
+// The public site gets everything over one connection, from the laptop.
+const PUBLIC = "public" in document.documentElement.dataset;
+
 const $ = id => document.getElementById(id);
 const ROW_NAMES = { one: "", left: "Left row", right: "Right row" };
 let drive = null;
@@ -105,27 +108,30 @@ function drawText() {
 
   const live = camera.status === "live";
   if (live && $("video").hidden) playVideo();
-  if (!live && !$("video").hidden) $("video").removeAttribute("src");
+  if (!PUBLIC && !live && !$("video").hidden) $("video").removeAttribute("src");
   $("video").hidden = !live;
   $("camera-text").textContent = live ? (driving || !drive.can_control ? "" : "Not counting yet. Start a drive to put plants on the map.") : camera.status === "off" ? `No camera is connected.${drive.can_control ? " You can still run the demo." : ""}` : camera.message;
 }
 
 // Phones that only watch get a lighter picture, so a hotspot can carry many.
 function playVideo() {
+  if (PUBLIC) return; // Its pictures arrive one by one instead.
   $("video").src = `/video?${drive.can_control ? "" : "watch&"}t=${Date.now()}`;
 }
 const replayVideo = () => { if (drive && !$("video").hidden) playVideo(); };
 $("video").onerror = () => setTimeout(replayVideo, 2000);
 // A phone drops the picture while its screen is off.
 document.addEventListener("visibilitychange", () => {
+  if (PUBLIC) return;
   if (document.hidden) $("video").removeAttribute("src");
   else replayVideo();
 });
 
 async function openWatch() {
   let address = null;
-  try { address = (await (await fetch("/api/watch")).json()).address; } catch { /* shown below */ }
-  $("watch-how").textContent = address
+  let anywhere = false;
+  try { ({ address, public: anywhere } = await (await fetch("/api/watch")).json()); } catch { /* shown below */ }
+  $("watch-how").textContent = anywhere ? "Scan the code or type the address. It works on any internet connection." : address
     ? "Join the same Wi-Fi or hotspot as this computer, then scan the code or type the address."
     : "This computer is not on a network. Connect it to Wi-Fi or a hotspot, then open this again.";
   $("watch-address").textContent = address || "";
@@ -142,19 +148,23 @@ function draw() {
   drawText();
 }
 
+// Show a new state of the drive, given as JSON text.
+function show(body) {
+  if (body === lastBody) return;
+  lastBody = body;
+  const next = JSON.parse(body);
+  if (drive && next.started_at !== drive.started_at) selected = null;
+  drive = next;
+  draw();
+}
+
 async function refresh() {
   try {
     const response = await fetch("/api/drive", { headers, cache: "no-store", signal: AbortSignal.timeout(3000) });
     if (!response.ok) throw new Error();
     const body = await response.text();
     if (!$("offline-note").hidden) { $("offline-note").hidden = true; replayVideo(); }
-    if (body !== lastBody) {
-      lastBody = body;
-      const next = JSON.parse(body);
-      if (drive && next.started_at !== drive.started_at) selected = null;
-      drive = next;
-      draw();
-    }
+    show(body);
   } catch {
     $("offline-note").hidden = false;
   }
@@ -192,7 +202,61 @@ document.addEventListener("click", event => {
   if (selected !== null) showSpot(selected);
 });
 
-(async function poll() {
-  await refresh();
-  setTimeout(poll, drive?.can_control ? 100 : 500);
-})();
+function watchPublic() {
+  let socket, heardAt = 0, pictures = 0, next = null, loading = false;
+  // Finish one picture before starting the newest, so a slow phone still sees them.
+  const showPicture = () => {
+    const picture = next, address = URL.createObjectURL(picture);
+    next = null;
+    loading = true;
+    const done = () => {
+      URL.revokeObjectURL(address);
+      loading = false;
+      if (pictures >= 8 && socket.readyState === WebSocket.OPEN) {
+        socket.send("shown");
+        pictures = 0;
+      }
+      if (next) showPicture();
+    };
+    $("video").onload = $("video").onerror = done;
+    $("video").src = address;
+  };
+  const connect = () => {
+    pictures = 0;
+    socket = new WebSocket(`${location.protocol === "http:" ? "ws" : "wss"}://${location.host}/live`);
+    socket.onmessage = ({ data }) => {
+      if (typeof data === "string") {
+        heardAt = Date.now();
+        show(data);
+        return;
+      }
+      next = data;
+      pictures += 1;
+      if (!loading) showPicture();
+    };
+    socket.onclose = () => { if (!document.hidden) setTimeout(connect, 2000); };
+  };
+  connect();
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) socket.close();
+    else if (socket.readyState >= WebSocket.CLOSING) connect();
+  });
+  // The laptop sends something at least every 3 seconds while it is running.
+  const openedAt = Date.now();
+  setInterval(() => {
+    const away = Date.now() - Math.max(heardAt, openedAt) > 8000;
+    $("offline-note").hidden = !away;
+    $("offline-note").textContent = drive ? "The buggy is not connected right now. These are its last results." : "The buggy has not connected yet. This page starts by itself when it does.";
+    if (away && !drive) $("headline").textContent = "Waiting for the buggy";
+    if (away && drive && drive.camera.status === "live") show(JSON.stringify({ ...drive, camera: { status: "waiting", message: "The camera is not connected right now." } }));
+  }, 1000);
+}
+
+if (PUBLIC) {
+  watchPublic();
+} else {
+  (async function poll() {
+    await refresh();
+    setTimeout(poll, drive?.can_control ? 100 : 500);
+  })();
+}

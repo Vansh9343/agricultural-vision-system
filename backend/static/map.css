@@ -136,7 +136,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); }
 
 /* People who only watch: no controls. */
 .watching :is(#start, #demo, #finish, #setup, #share, #remove) { display: none !important; }
-.watching #actions { display: none; }
+.watching #actions, [data-public] #download { display: none !important; }
 
 #watch { width: min(460px, calc(100vw - 32px)); padding: 28px; border: 0; border-radius: 14px; color: var(--ink); }
 #watch::backdrop { background: rgb(7 33 15 / .75); }

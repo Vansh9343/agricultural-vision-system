@@ -103,6 +103,7 @@ class Camera:
         self.jpeg = None
         self.watch_jpeg = None
         self.watchers = 0
+        self.public = False  # Also sent to the public site
         self.new_jpeg = threading.Condition()
 
     def start(self):
@@ -269,7 +270,7 @@ class Camera:
         """Make the picture available to everyone who has the page open."""
         jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 75])[1].tobytes()
         watch_jpeg = None
-        if self.watchers:  # Made once, however many people watch.
+        if self.watchers or self.public:  # Made once, however many people watch.
             height, width = frame.shape[:2]
             scale = min(1, WATCH_WIDTH / width)
             small = cv2.resize(frame, (round(width * scale), round(height * scale)),

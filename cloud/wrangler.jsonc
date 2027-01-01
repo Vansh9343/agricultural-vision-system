@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "sapling-check",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // The public site shows the same page as the laptop.
+  "assets": { "directory": "../backend/static", "binding": "ASSETS", "run_worker_first": true },
+  "durable_objects": { "bindings": [{ "name": "FIELD", "class_name": "Field" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Field"] }]
+}

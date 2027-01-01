@@ -5,6 +5,8 @@
     python backend/live_map.py --camera drive.mp4    recorded drive
     python backend/live_map.py --model models/field.pt   your newly trained model
     python backend/live_map.py --no-camera           demo only
+    python backend/live_map.py --public https://sapling-check.NAME.workers.dev
+                                                     also show it on the public site
 """
 
 import argparse
@@ -23,9 +25,17 @@ from drive import Drive, number_or_none
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_PATH = os.path.join(ROOT, "models", "best1.pt")
 SAVE_DIR = os.path.join(ROOT, "data", "drives")
+PUBLIC_KEY_PATH = os.path.join(ROOT, "data", "public_site_key.txt")
 
 
-def create_app(drive, camera=None, key=None, port=5000):
+def drive_state(drive, camera, watchers=0, can_control=False):
+    status = {"status": "off", "message": ""}
+    if camera:
+        status = {"status": camera.status, "message": camera.message}
+    return dict(**drive.snapshot(), camera=status, can_control=can_control, watchers=watchers)
+
+
+def create_app(drive, camera=None, key=None, port=5000, public=None):
     """key lets another device control the drive. Without it, others only watch."""
     app = Flask(__name__)
 
@@ -61,11 +71,8 @@ def create_app(drive, camera=None, key=None, port=5000):
 
     @app.get("/api/drive")
     def show():
-        status = {"status": "off", "message": ""}
-        if camera:
-            status = {"status": camera.status, "message": camera.message}
-        return jsonify(**drive.snapshot(), camera=status, can_control=can_control(),
-                       watchers=camera.watchers if camera else 0)
+        watchers = (camera.watchers if camera else 0) + (public.watchers if public else 0)
+        return jsonify(drive_state(drive, camera, watchers, can_control()))
 
     @app.post("/api/drive/start")
     def start():
@@ -119,13 +126,15 @@ def create_app(drive, camera=None, key=None, port=5000):
         return Response(camera.stream(watching="watch" in request.args), mimetype="multipart/x-mixed-replace; boundary=frame")
 
     def watch_address():
+        if public and public.connected:
+            return public.address
         # Looked up every time, because the laptop may join the hotspot later.
         address = network_address()
         return address and f"http://{address}:{port}"
 
     @app.get("/api/watch")
     def watch():
-        return jsonify(address=watch_address())
+        return jsonify(address=watch_address(), public=bool(public and public.connected))
 
     @app.get("/watch.svg")
     def watch_code():
@@ -169,6 +178,8 @@ def main():
     parser.add_argument("--dry", action="store_true",
                         help="also report healthy or dry; only for a model trained on dry plants")
     parser.add_argument("--no-camera", action="store_true", help="demo only")
+    parser.add_argument("--public", metavar="ADDRESS",
+                        help="also show the map and camera on this public site")
     parser.add_argument("--port", type=int, default=5000)
     args = parser.parse_args()
 
@@ -179,13 +190,22 @@ def main():
         camera = Camera(args.camera, args.model, drive, args.dry)
         camera.start()
 
+    public = None
+    if args.public:
+        from public import PublicSite
+        public = PublicSite(args.public, PUBLIC_KEY_PATH, lambda: drive_state(drive, camera), camera)
+        if camera:
+            camera.public = True
+        public.start()
+        print(f"Anyone with the link can see the map and camera: {public.address}")
+
     key = secrets.token_urlsafe(9)
     print(f"To control, on this computer: http://127.0.0.1:{args.port}")
     if address := network_address():
         print(f"To watch, on the same Wi-Fi:  http://{address}:{args.port}")
         print(f"To control from a tablet:     http://{address}:{args.port}/?key={key}")
         print("Keep the control link private. Share only the watch address.")
-    create_app(drive, camera, key, args.port).run(host="0.0.0.0", port=args.port, threaded=True)
+    create_app(drive, camera, key, args.port, public).run(host="0.0.0.0", port=args.port, threaded=True)
 
 
 if __name__ == "__main__":

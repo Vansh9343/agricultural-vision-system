@@ -56,7 +56,7 @@ let shownList = "";
 function drawTally() {
   $("tally").innerHTML = STATUS.map(([kind, word]) => {
     const count = drive.spots.filter(s => mark(s) === kind).length;
-    return count ? `<li class="tag ${kind}"><b>${count}</b> ${word}</li>` : "";
+    return count ? `<li class="tag ${kind}"><b>${count}</b>${word}</li>` : "";
   }).join("");
 }
 
@@ -74,20 +74,24 @@ function drawList(list) {
 function drawText() {
   const { state, checked, needs_attention: bad, unclear, camera } = drive;
   const driving = state === "driving";
-  const count = `${plural(checked, "spot")} checked, ${bad} ${bad === 1 ? "needs" : "need"} attention`;
   $("headline").textContent =
-    state === "idle" ? "Ready to check the row" : checked ? count : driving ? "Looking for the first sapling" : "No saplings found";
+    state === "idle" ? "Ready" : !checked ? (driving ? "Looking" : "None found") :
+    bad ? `${bad} ${bad === 1 ? "needs" : "need"} help` : `${checked} checked`;
   $("subline").textContent =
     state === "idle" ? (drive.can_control ? "Start a drive, then go past the plants." : "The map fills in when the buggy starts driving.") :
     !checked && !driving ? "Check that the camera can see whole plants, then drive the row again." :
+    !checked ? "Drive past the first sapling." :
     unclear && !driving ? `${plural(unclear, "spot")} could not be read clearly. Look at ${unclear === 1 ? "it" : "them"} by hand.` :
-    driving && drive.distance_m !== null ? `${drive.distance_m.toFixed(1)} m along the row` : "";
+    [bad ? `${plural(checked, "spot")} checked` : "", driving && drive.distance_m !== null ? `${drive.distance_m.toFixed(1)} m along the row` : ""].filter(Boolean).join(", ");
 
   $("demo-note").hidden = drive.source !== "demo";
-  $("start").hidden = $("demo").hidden = $("setup").hidden = driving;
-  $("start").textContent = state === "finished" ? "Start new drive" : "Start drive";
+  $("setup").hidden = driving;
+  // A button that is showing its tick stays until that is over.
+  const busy = id => $(id).classList.contains("done");
+  for (const id of ["start", "demo"]) $(id).hidden = driving && !busy(id);
+  if (!busy("start")) $("start").textContent = state === "finished" ? "Start new drive" : "Start drive";
   $("start").disabled = !["live", "ready"].includes(camera.status);
-  $("finish").hidden = !driving;
+  $("finish").hidden = !busy("finish") && (!driving || busy("start") || busy("demo"));
   $("download").hidden = driving || !checked;
   $("spacing-field").hidden = drive.distance_m === null || drive.source === "demo";
 
@@ -96,11 +100,11 @@ function drawText() {
   drawList(list);
   $("attention").hidden = !checked;
   $("attention-empty").textContent = list.length ? "" :
-    unclear ? "Nothing so far. Some plants are still being checked." :
-    checked ? "Nothing so far. Every plant checked is upright." : "";
+    unclear ? "Some plants are still being checked." :
+    checked ? "Every plant checked is upright." : "";
 
   const spot = drive.spots.find(s => s.id === selected);
-  $("detail").hidden = !spot;
+  $("detail").hidden = !spot && !busy("remove");
   if (spot) {
     const confidence = spot.confidence === null ? "" : `Detection confidence ${Math.round(spot.confidence * 100)}%.`;
     $("detail-text").textContent = [`${spotName(spot)}: ${named(spot)}.`, place(spot) && place(spot) + ".", confidence].filter(Boolean).join(" ");
@@ -110,7 +114,7 @@ function drawText() {
   if (live && $("video").hidden) playVideo();
   if (!PUBLIC && !live && !$("video").hidden) $("video").removeAttribute("src");
   $("video").hidden = !live;
-  $("camera-text").textContent = live ? (driving || !drive.can_control ? "" : "Not counting yet. Start a drive to put plants on the map.") : camera.status === "off" ? `No camera is connected.${drive.can_control ? " You can still run the demo." : ""}` : camera.message;
+  $("camera-text").textContent = live ? (driving || !drive.can_control ? "" : "Not counting yet. Start a drive.") : camera.status === "off" ? `No camera is connected.${drive.can_control ? " You can still run the demo." : ""}` : camera.message;
 }
 
 // Phones that only watch get a lighter picture, so a hotspot can carry many.
@@ -170,27 +174,32 @@ async function refresh() {
   }
 }
 
-async function send(path, method = "POST", data = {}) {
+// The button that asked shows that it worked.
+async function send(button, text, path, method = "POST", data = {}) {
   $("error").hidden = true;
+  let ok = true;
   try {
     const response = await fetch(path, { method, headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(data) });
     if (!response.ok) throw new Error((await response.json()).error);
   } catch (error) {
+    ok = false;
     $("error").textContent = error.message || "That did not work. Try again.";
     $("error").hidden = false;
   }
+  if (ok && button) done(button, text).then(draw);
   await refresh();
 }
 
-$("start").onclick = () => send("/api/drive/start", "POST", {
+$("start").onclick = () => send($("start"), "Started", "/api/drive/start", "POST", {
   layout: $("setup").elements.layout.value,
   spacing_m: $("spacing-field").hidden ? null : $("setup").elements.spacing.value,
 });
-$("demo").onclick = () => send("/api/drive/start", "POST", { demo: true });
-$("finish").onclick = () => send("/api/drive/finish");
-$("remove").onclick = () => send(`/api/spots/${selected}`, "DELETE");
-$("share").onclick = openWatch;
-$("watch-close").onclick = () => $("watch").close();
+$("demo").onclick = () => send($("demo"), "Demo started", "/api/drive/start", "POST", { demo: true });
+$("finish").onclick = () => send($("finish"), "Finished", "/api/drive/finish");
+$("remove").onclick = () => send($("remove"), "Removed", `/api/spots/${selected}`, "DELETE");
+$("share").onclick = async () => { await openWatch(); done($("share"), "Ready to scan"); };
+$("watch-close").onclick = async () => { await done($("watch-close"), "All set", 400); $("watch").close(); };
+$("download").onclick = () => { done($("download"), "Saved"); };
 $("watch-code").onerror = () => { $("watch-code").hidden = true; };
 $("setup").onsubmit = event => event.preventDefault();
 document.addEventListener("click", event => {
@@ -247,7 +256,7 @@ function watchPublic() {
     const away = Date.now() - Math.max(heardAt, openedAt) > 8000;
     $("offline-note").hidden = !away;
     $("offline-note").textContent = drive ? "The buggy is not connected right now. These are its last results." : "The buggy has not connected yet. This page starts by itself when it does.";
-    if (away && !drive) $("headline").textContent = "Waiting for the buggy";
+    if (away && !drive) $("headline").textContent = "No buggy yet";
     if (away && drive && drive.camera.status === "live") show(JSON.stringify({ ...drive, camera: { status: "waiting", message: "The camera is not connected right now." } }));
   }, 1000);
 }

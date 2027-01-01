@@ -65,7 +65,12 @@ def create_app(drive, camera=None, key=None, port=5000, public=None):
             raise ValueError("Send a JSON object.")
         return data
 
+    @app.get("/welcome")
+    def welcome():
+        return send_from_directory(app.static_folder, "welcome.html")
+
     @app.get("/")
+    @app.get("/map")
     def page():
         return send_from_directory(app.static_folder, "map.html")
 
@@ -127,7 +132,7 @@ def create_app(drive, camera=None, key=None, port=5000, public=None):
 
     def watch_address():
         if public and public.connected:
-            return public.address
+            return public.address + "/map"
         # Looked up every time, because the laptop may join the hotspot later.
         address = network_address()
         return address and f"http://{address}:{port}"

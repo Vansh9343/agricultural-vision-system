@@ -15,7 +15,8 @@ export default {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket.", { status: 426 });
       return env.FIELD.get(env.FIELD.idFromName("field"), { locationHint: "apac" }).fetch(request);
     }
-    if (url.pathname === "/") {
+    if (url.pathname === "/" || url.pathname === "/welcome") return env.ASSETS.fetch(new URL("/welcome", url));
+    if (url.pathname === "/map") {
       const page = await env.ASSETS.fetch(new URL("/map", url));
       return new HTMLRewriter().on("html", { element: html => { html.setAttribute("data-public", ""); } }).transform(page);
     }

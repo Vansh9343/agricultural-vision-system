@@ -27,9 +27,8 @@ SPEED_FRAMES = 150  # Report the speed once, after this many pictures
 WATCH_WIDTH = 640
 WATCH_SECONDS = 1 / 8
 
-# The same colours as the tags on the page, as BGR.
-GREEN, RED, GREY, BROWN = (63, 128, 39), (32, 54, 207), (116, 107, 95), (10, 89, 150)
-WHITE = (255, 255, 255)
+# The same colours as the page, as BGR. Orange means the plant needs help.
+SKY, VIOLET, ORANGE = (250, 191, 197), (102, 12, 43), (31, 122, 255)
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 
 
@@ -284,20 +283,21 @@ class Camera:
     @staticmethod
     def _draw(frame, box, keypoints, angle, dry, crop):
         tilted = angle is not None and not is_upright(angle)
-        color = RED if tilted else BROWN if dry else GREY if angle is None else GREEN
+        color = ORANGE if tilted or dry else SKY
         x1, y1, x2, y2 = map(int, box)
         # Corners instead of a full box, so the plant stays easy to see.
-        # White under the colour keeps them clear on any background.
+        # Violet under the colour keeps them clear on any background.
         arm = max(12, min(x2 - x1, y2 - y1) // 4)
         corners = [np.array([(x, y + dy), (x, y), (x + dx, y)])
                    for x, dx in ((x1, arm), (x2, -arm)) for y, dy in ((y1, arm), (y2, -arm))]
-        cv2.polylines(frame, corners, False, WHITE, 8, cv2.LINE_AA)
+        cv2.polylines(frame, corners, False, VIOLET, 8, cv2.LINE_AA)
         cv2.polylines(frame, corners, False, color, 4, cv2.LINE_AA)
         if angle is not None:
             points = np.array([(int(x), int(y)) for x, y in keypoints if (x, y) != (0, 0)])
-            cv2.polylines(frame, [points], False, WHITE, 3, cv2.LINE_AA)
+            cv2.polylines(frame, [points], False, VIOLET, 7, cv2.LINE_AA)
+            cv2.polylines(frame, [points], False, color, 3, cv2.LINE_AA)
             for x, y in points.tolist():
-                cv2.circle(frame, (x, y), 6, WHITE, -1, cv2.LINE_AA)
+                cv2.circle(frame, (x, y), 7, VIOLET, -1, cv2.LINE_AA)
                 cv2.circle(frame, (x, y), 4, color, -1, cv2.LINE_AA)
         words = [crop[0].capitalize()] if crop else []
         if angle is not None:
@@ -310,7 +310,7 @@ class Camera:
             left = max(0, min(x1 - 4, frame.shape[1] - width - 20))
             bottom = max(height + 20, y1 - 8)
             cv2.rectangle(frame, (left, bottom - height - 20), (left + width + 20, bottom), color, -1)
-            cv2.putText(frame, text, (left + 10, bottom - 10), FONT, 0.8, WHITE, 2, cv2.LINE_AA)
+            cv2.putText(frame, text, (left + 10, bottom - 10), FONT, 0.8, VIOLET, 2, cv2.LINE_AA)
 
     def stream(self, watching=False):
         """The live picture. watching=True is the lighter one for phones."""

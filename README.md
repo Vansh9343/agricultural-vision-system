@@ -168,6 +168,14 @@ curl -X POST http://localhost:5000/api/position -H "Content-Type: application/js
      -d '{"distance_m": 3.4, "lat": 18.5204, "lon": 73.8567}'
 ```
 
+#### Front page and look
+
+The public link opens on a front page at `/`, with the live map at `/map`. On the laptop the map stays at `/` and the front page is at `/welcome`. The 3D there only draws while something moves, and the map page doesn't load it.
+
+Every page takes its 3 colours, 2 fonts, 3 text sizes and 5 gaps from `backend/static/look.css`. Change them there only. Orange means a plant needs help, or a button.
+
+[three.js](https://threejs.org) (MIT), [GSAP](https://gsap.com/standard-license), League Gothic and Anek (both SIL Open Font License) are kept in `backend/static`, so nothing loads from other sites.
+
 #### Public link
 
 The map can also go on a public link that works on any network. The camera and model stay on the laptop, which sends the map and a small camera picture to a free Cloudflare site. People there can only watch.

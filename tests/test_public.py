@@ -26,7 +26,7 @@ def test_code_points_to_the_public_site_only_while_connected(tmp_path):
     web = create_app(drive, public=public).test_client()
     assert web.get("/api/watch").get_json()["public"] is False
     public.connected, public.watchers = True, 4
-    assert web.get("/api/watch").get_json() == {"address": "https://example.com", "public": True}
+    assert web.get("/api/watch").get_json() == {"address": "https://example.com/map", "public": True}
     assert web.get("/api/drive").get_json()["watchers"] == 4
 
 

@@ -1,0 +1,48 @@
+/* The whole look: 3 colours, 2 fonts, 3 text sizes and 5 gaps. Use only these. */
+@font-face { font-family: "League Gothic"; src: url(fonts/league-gothic.woff2) format("woff2"); }
+@font-face { font-family: Anek; font-weight: 100 800; font-stretch: 75% 125%; src: url(fonts/anek-latin.woff2) format("woff2"); }
+:root {
+  --sky: #c5bffa;    /* 60%: dusk sky, the background */
+  --violet: #2b0c66; /* 30%: deep violet, the text and the ground */
+  --orange: #ff7a1f; /* 10%: buttons, and plants that need help */
+
+  --headline: 124px/.84 "League Gothic", Impact, sans-serif;
+  --body: 500 30px/1.2 Anek, sans-serif;
+  --label: 26px/1 "League Gothic", Impact, sans-serif;
+
+  --s1: 8px; --s2: 16px; --s3: 24px; --s4: 32px; --s5: 48px;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--sky); }
+body { margin: 0; color: var(--violet); font: var(--body); }
+h1, h2, p, ol, ul, fieldset, legend { margin: 0; padding: 0; border: 0; list-style: none; font: inherit; }
+h1, .headline { font: var(--headline); text-wrap: balance; }
+h2, .label { font: var(--label); }
+
+#brand { display: flex; align-items: center; gap: var(--s1); color: inherit; font: var(--label); text-decoration: none; }
+#brand svg { width: 32px; height: 32px; }
+#brand path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+#brand .leaf { fill: currentColor; stroke: none; }
+
+/* Buttons stand 8px tall. Hover raises them, a press pushes them flat, and
+   when the job is done they turn over to show a tick. */
+button, .button {
+  --face: var(--sky); --text: var(--violet); --side: var(--violet);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s1);
+  min-height: 56px; padding: var(--s1) var(--s3); border: 2px solid var(--side); border-radius: 16px;
+  background: var(--face); color: var(--text); font: var(--label); text-decoration: none; white-space: nowrap;
+  box-shadow: 0 4px 0 var(--side); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: transform .15s, box-shadow .15s, background-color .15s, color .15s;
+}
+.primary { --face: var(--orange); }
+@media (hover: hover) { button:hover, .button:hover { transform: translateY(-4px); box-shadow: 0 8px 0 var(--side); } }
+button:active, .button:active { transform: translateY(4px); box-shadow: 0 0 0 var(--side); transition-duration: .04s; }
+button.done, .button.done { --face: var(--violet); --text: var(--sky); transform: none; }
+.done::before { content: ""; width: 9px; height: 18px; margin: -6px 4px 0; border: solid var(--orange); border-width: 0 4px 4px 0; rotate: 45deg; animation: tick .3s ease-out; }
+@keyframes tick { from { scale: 0; } 70% { scale: 1.4; } }
+button:disabled:not(.done) { opacity: .45; transform: none; box-shadow: none; cursor: not-allowed; }
+:focus-visible { outline: 4px solid var(--orange); outline-offset: 4px; }
+.primary:focus-visible { outline-color: var(--violet); }
+
+@media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; transition: none !important; } }

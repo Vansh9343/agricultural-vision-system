@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0f3a24">
+<meta name="theme-color" content="#c5bffa">
 <title>Sapling check</title>
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/look.css">
 <link rel="stylesheet" href="/static/map.css">
 </head>
 <body>
@@ -13,7 +14,7 @@
 <p id="offline-note" role="alert" hidden>Lost contact with the buggy. Showing the last results received.</p>
 
 <header>
-  <p id="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 30V15"/><path class="leaf" d="M16 17C5 17 2 10 2 4c9 0 14 5 14 13zM16 14c0-8 5-12 14-12 0 8-5 13-14 12z"/></svg>Sapling check</p>
+  <a id="brand" href="/welcome"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 30V15"/><path class="leaf" d="M16 17C5 17 2 10 2 4c9 0 14 5 14 13zM16 14c0-8 5-12 14-12 0 8-5 13-14 12z"/></svg>Sapling check</a>
   <div>
     <a id="download" class="button" href="/api/drive.csv" hidden>Download results</a>
     <button id="share">Let people watch</button>
@@ -27,7 +28,7 @@
   </section>
 
   <section id="report">
-    <h1 id="headline" aria-live="polite">Connecting</h1>
+    <h1 id="headline" aria-live="polite">One moment</h1>
     <p id="subline"></p>
     <ul id="tally" aria-label="Results so far"></ul>
     <p id="error" role="alert" hidden></p>
@@ -47,7 +48,7 @@
       <button id="finish" class="primary" hidden>Finish drive</button>
     </div>
     <div id="attention">
-      <h2>Needs attention</h2>
+      <h2>Need help</h2>
       <p id="attention-empty"></p>
       <ol id="attention-list"></ol>
     </div>
@@ -67,6 +68,7 @@
   <p id="watchers"></p>
   <button id="watch-close" class="primary">Close</button>
 </dialog>
+<script src="/static/look.js"></script>
 <script src="/static/scene.js"></script>
 <script src="/static/map.js"></script>
 </body>

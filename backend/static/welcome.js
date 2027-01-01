@@ -1,6 +1,6 @@
 // The front page: a row of saplings at dusk, a glass card that follows the
 // cursor and reads the plant behind it, and a scroll that turns night to day.
-import * as T from "./lib/three.js";
+import * as T from "./vendor/three.js";
 
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const SKY = new T.Color(css("--sky")), VIOLET = new T.Color(css("--violet")), ORANGE = new T.Color(css("--orange"));

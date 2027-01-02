@@ -137,11 +137,11 @@ pip install -r requirements.txt
 python backend/combined.py
 
 # Access web dashboard
-# Open browser: http://localhost:5000
+# Open browser: http://127.0.0.1:5000
 ```
 
 ### **🗺️ Live Sapling Map**
-Drive past a row and watch each sapling appear in the browser, green if upright and red if it needs attention.
+Drive past a row and watch each sapling appear in the browser, green if upright, red if tilted or missing, and brown if dry.
 
 ```bash
 python backend/live_map.py                      # built-in or USB camera
@@ -150,22 +150,59 @@ python backend/live_map.py --camera drive.mp4   # recorded drive
 python backend/live_map.py --no-camera          # demo only, no model needed
 ```
 
-Open http://localhost:5000 on the laptop to control the drive. Press **Let people watch** to show a QR code. Anyone on the same Wi-Fi or hotspot can scan it and see the live camera and map on their phone, but can't change anything. No internet is needed. If Windows asks, allow Python through the firewall on both private and public networks.
+Open http://127.0.0.1:5000 on the laptop to control the drive. Press **Let people watch** to show a QR code. Anyone on the same Wi-Fi or hotspot can scan it and see the live camera and map on their phone, but can't change anything. No internet is needed. If Windows asks, allow Python through the firewall on both private and public networks.
 
 To control the drive from a tablet, open the control link printed at the start, and keep that link private. Sensor scripts on another device must send its key in an `X-Key` header.
 
  **Run demo** plays a simulated drive, which is always labelled as demo data.
 
 - **Upright** means within 30° of vertical in the camera picture, so mount the camera level and facing the plants from the side.
+- **Dry** needs a model trained on your own dry plants, and `--dry` when you start the map. Without it, health is left blank. See [training/README.md](training/README.md).
+- Each camera drive also saves clean pictures (up to 1000, about 200 MB) and every sighting in `data/drives`, on this computer only. Use them to see why a result was wrong, or as new training pictures. Delete old ones to free space.
 - **Unclear** means the plant was seen but its stem could not be read reliably. Check it by hand.
-- **Missing plants** are only found when the buggy reports its distance. Send it from a wheel sensor or GPS script, then fill in the metres between plants on the page:
+- **No plant** marks a missed spot: a gap at least 1.7 times the usual one. The camera must be side-on to one row, with the plants on both sides of the gap in the picture together. It needs at least four plants in the row, and it can't tell a missed spot from a plant the model failed to see.
+- **Longer gaps** need the buggy's distance. Send it from a wheel sensor or GPS script, then fill in the metres between plants on the page:
 
 ```bash
 curl -X POST http://localhost:5000/api/position -H "Content-Type: application/json" \
      -d '{"distance_m": 3.4, "lat": 18.5204, "lon": 73.8567}'
 ```
 
+#### Front page and look
+
+The public link opens on a front page at `/`, with the live map at `/map`. On the laptop the map stays at `/` and the front page is at `/welcome`. The 3D there only draws while something moves, and the map page doesn't load it.
+
+Every page takes its 3 colours, 2 fonts, 3 text sizes and 5 gaps from `backend/static/look.css`. Change them there only. Orange means a plant needs help, or a button.
+
+[three.js](https://threejs.org) (MIT), [GSAP](https://gsap.com/standard-license), League Gothic and Anek (both SIL Open Font License) are kept in `backend/static`, so nothing loads from other sites.
+
+#### Public link
+
+The map can also go on a public link that works on any network. The camera and model stay on the laptop, which sends the map and a small camera picture to a free Cloudflare site. People there can only watch.
+
+Set it up once. You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up) and [Node.js](https://nodejs.org) 22 or newer:
+
+```bash
+cd cloud
+npx wrangler@4 login     # opens the browser to sign in
+npx wrangler@4 deploy    # prints your link, ending in .workers.dev
+```
+
+Then start the map with that link:
+
+```bash
+pip install -r requirements.txt
+python backend/live_map.py --public https://sapling-check.NAME.workers.dev
+```
+
+Anyone with the link can see the live camera while the map is running with `--public`. Close the program to stop sharing. The last map stays on the site, but the camera picture doesn't. If the internet drops, the laptop's own map keeps working and the link reconnects by itself.
+
+The site only accepts the first laptop that connects to it. That laptop's key is in `data/public_site_key.txt`, so connect it right after you deploy, and never share that file. To use another laptop, copy the file to it.
+
 Each drive is saved in `data/drives/`. Anyone on the same Wi-Fi can watch the camera, so use your own hotspot with a password. Many phone hotspots only allow 5 to 10 devices, so use a Wi-Fi router for a bigger crowd. Run the tests with `pip install pytest`, then `python -m pytest tests`.
+
+### **🎯 Train on Your Own Saplings**
+Film, label, train and measure the detector on your own plants, including healthy or dry. Follow [training/README.md](training/README.md).
 
 ### **📱 Mobile App Setup**
 ```bash

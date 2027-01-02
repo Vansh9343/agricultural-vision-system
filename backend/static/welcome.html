@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#48140a">
+<meta name="description" content="A buggy that drives past a row of saplings and shows which ones need help.">
+<title>Sapling check</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/look.css">
+<link rel="stylesheet" href="/static/welcome.css">
+</head>
+<body class="night">
+<canvas id="field" aria-hidden="true"></canvas>
+<header>
+  <p id="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 30V15"/><path class="leaf" d="M16 17C5 17 2 10 2 4c9 0 14 5 14 13zM16 14c0-8 5-12 14-12 0 8-5 13-14 12z"/></svg>Sapling check</p>
+</header>
+<main>
+  <section>
+    <h1>Spot every tilt</h1>
+    <p>Our buggy drives past a row and shows which plants need help.</p>
+    <a class="button primary" href="/map">Open the live map</a>
+  </section>
+  <section>
+    <h2 class="headline">It finds each plant</h2>
+    <p>The buggy's camera looks for each sapling as it goes by.</p>
+  </section>
+  <section>
+    <h2 class="headline">It reads the lean</h2>
+    <p>It follows the stem and measures how far it tips over.</p>
+  </section>
+  <section>
+    <h2 class="headline">Then you fix it</h2>
+    <p>Tilted plants and empty spots turn orange on the map.</p>
+    <a class="button primary" href="/map">Open the live map</a>
+  </section>
+</main>
+<script src="/static/look.js"></script>
+<script src="/static/vendor/gsap.js"></script>
+<script src="/static/vendor/ScrollTrigger.js"></script>
+<script type="module" src="/static/welcome.js"></script>
+</body>
+</html>

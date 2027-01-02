@@ -9,15 +9,23 @@ import statistics
 import threading
 from datetime import datetime
 
+from row import RowMap
 from stem import is_upright
 
 # A plant must be seen in this many frames before it goes on the map.
 MIN_SIGHTINGS = 3
+# A plant that left the picture after fewer sightings than this was a mistake.
+GLIMPSES = 5
+# A missed spot is only marked between plants seen this often, because a plant the
+# model picks up late would look like a gap at first.
+GAP_SIGHTINGS = 10
+# A crop is named once it has at least this share of the votes.
+CROP_SHARE = 0.6
 # A plant's result is settled once it has been out of view for this long.
 SETTLE_SECONDS = 1.5
 
 NEEDS_ATTENTION = ("tilted", "empty")
-CSV_FIELDS = ("row", "number", "status", "lean_degrees", "confidence",
+CSV_FIELDS = ("row", "number", "crop", "status", "lean_degrees", "health", "confidence",
               "distance_m", "lat", "lon", "seen_at", "source")
 
 
@@ -39,6 +47,11 @@ class Drive:
         self.plants = {}  # tracker id -> everything seen of that plant
         self.spots = []
         self.next_id = 1
+        self.row_map = RowMap()
+        self.glimpsed = set()  # spots of plants seen too briefly to be real
+        self.hidden = set()  # spots that may be plants already counted
+        self.gap_spots = {}  # (plant before, plant after, which one) -> empty spot
+        self.removed_gaps = set()
         self.last_distance = {}  # row -> where its latest plant was seen
         self.position = {"distance_m": None, "lat": None, "lon": None}
 
@@ -61,6 +74,7 @@ class Drive:
                 return
             for spot in self.spots:
                 spot["settled"] = True
+            self.hidden = set()
             self.state = "finished"
             self._save()
 
@@ -69,18 +83,28 @@ class Drive:
         with self.lock:
             self.position = {"distance_m": distance_m, "lat": lat, "lon": lon}
 
-    def observe(self, plant_id, side, angle, confidence, now):
-        """Record one sighting. angle is None when the stem could not be read."""
+    def observe(self, plant_id, side, angle, confidence, now, dry=None, crop=None):
+        """Record one sighting.
+
+        angle is None when the stem could not be read, and dry is None when the
+        model can't tell healthy from dry. crop is (name, confidence), if known.
+        """
         with self.lock:
             if self.state != "driving":
                 return
             plant = self.plants.setdefault(
-                plant_id, {"sightings": 0, "angles": [], "confidence": 0.0, "spot": None})
+                plant_id, {"sightings": 0, "angles": [], "dry": [], "crops": {},
+                           "confidence": 0.0, "spot": None})
             plant["sightings"] += 1
             plant["last_seen"] = now
             plant["confidence"] = max(plant["confidence"], confidence)
             if angle is not None:
                 plant["angles"].append(angle)
+            if dry is not None:
+                plant["dry"].append(dry)
+            if crop:
+                name, sure = crop
+                plant["crops"][name] = plant["crops"].get(name, 0) + sure
             if plant["sightings"] < MIN_SIGHTINGS:
                 return
             if plant["spot"] is None:
@@ -88,6 +112,14 @@ class Drive:
             spot = plant["spot"]
             spot["settled"] = False
             spot["confidence"] = round(plant["confidence"], 2)
+            if plant["dry"]:
+                # One odd frame must not decide, so go with most of the sightings.
+                mostly_dry = sum(plant["dry"]) * 2 > len(plant["dry"])
+                spot["health"] = "dry" if mostly_dry else "healthy"
+            if plant["crops"]:
+                name = max(plant["crops"], key=plant["crops"].get)
+                share = plant["crops"][name] / sum(plant["crops"].values())
+                spot["crop"] = name if share >= CROP_SHARE else None
             # A stem that is only readable now and then gives a chance angle, so
             # most sightings must agree that it can be read.
             readable = len(plant["angles"])
@@ -98,6 +130,49 @@ class Drive:
             else:
                 spot["angle"] = None
                 spot["status"] = "unclear"
+
+    def locate(self, seen, moved=None, crops=None):
+        """Tell which plants are in view. seen: {tracker id: (x, width)} in pixels.
+        See RowMap.locate for the rest."""
+        with self.lock:
+            if self.state != "driving" or self.layout != "one":
+                return {i: i for i in seen}
+            return self.row_map.locate(seen, moved, crops)
+
+    def arrange(self):
+        """Put the row in planting order and mark gaps where plants are missing."""
+        with self.lock:
+            if self.state != "driving" or self.layout != "one":
+                return
+            if self.spacing_m and self.position["distance_m"] is not None:
+                return  # Real distance is better, and _add_empty_spots uses it.
+            self.hidden = {self.plants[p]["spot"]["id"] for p in self.row_map.pending()
+                           if p in self.plants and self.plants[p]["spot"]}
+            latest = max((plant["last_seen"] for plant in self.plants.values()), default=0)
+            self.glimpsed = {
+                plant["spot"]["id"] for plant in self.plants.values()
+                if plant["spot"] and plant["sightings"] < GLIMPSES
+                and latest - plant["last_seen"] > SETTLE_SECONDS}
+            listed = {p for p, plant in self.plants.items()
+                      if plant["spot"] and plant["spot"]["id"] not in self.glimpsed}
+            sure = {p for p in listed if self.plants[p]["sightings"] >= GAP_SIGHTINGS}
+            shown = {spot["id"] for spot in self.spots}
+            spots, before = [], None
+            for plant, missed in self.row_map.order(listed, sure):
+                for n in range(missed):
+                    key = (before, plant, n)
+                    if key not in self.gap_spots:
+                        self.gap_spots[key] = self._new_spot("one", "empty", settled=True)
+                    if key not in self.removed_gaps:
+                        spots.append(self.gap_spots[key])
+                if self.plants[plant]["spot"]["id"] in shown:
+                    spots.append(self.plants[plant]["spot"])
+                before = plant
+            placed = {spot["id"] for spot in spots}
+            placed |= {self.plants[p]["spot"]["id"] for p in self.row_map.same
+                       if p in self.plants and self.plants[p]["spot"]}
+            self.spots = spots + [s for s in self.spots
+                                  if s["id"] not in placed and s["status"] != "empty"]
 
     def settle(self, now):
         """Settle the plants the buggy has passed."""
@@ -118,6 +193,7 @@ class Drive:
             if len(kept) == len(self.spots):
                 return False
             self.spots = kept
+            self.removed_gaps.update(k for k, s in self.gap_spots.items() if s["id"] == spot_id)
             self._save()
             return True
 
@@ -141,12 +217,17 @@ class Drive:
             at = round(last + n * (here - last) / (missing + 1), 2)
             self._add_spot(row, "empty", distance_m=at, settled=True)
 
-    def _add_spot(self, row, status, distance_m=None, lat=None, lon=None, settled=False):
-        spot = {"id": self.next_id, "row": row, "status": status, "angle": None,
+    def _add_spot(self, *args, **details):
+        spot = self._new_spot(*args, **details)
+        self.spots.append(spot)
+        return spot
+
+    def _new_spot(self, row, status, distance_m=None, lat=None, lon=None, settled=False):
+        spot = {"id": self.next_id, "row": row, "status": status, "angle": None, "health": None,
+                "crop": None,
                 "confidence": None, "distance_m": distance_m, "lat": lat, "lon": lon,
                 "seen_at": datetime.now().isoformat(timespec="seconds"), "settled": settled}
         self.next_id += 1
-        self.spots.append(spot)
         return spot
 
     def snapshot(self):
@@ -154,6 +235,8 @@ class Drive:
             counts = {}
             spots = []
             for spot in self.spots:
+                if spot["id"] in self.hidden | self.glimpsed:
+                    continue
                 counts[spot["row"]] = counts.get(spot["row"], 0) + 1
                 spots.append({**spot, "number": counts[spot["row"]]})
             status = [s["status"] for s in spots]
@@ -164,7 +247,9 @@ class Drive:
                 "started_at": self.started_at and self.started_at.isoformat(timespec="seconds"),
                 "distance_m": self.position["distance_m"],
                 "checked": len(spots),
-                "needs_attention": sum(s in NEEDS_ATTENTION for s in status),
+                "needs_attention": sum(
+                    s["status"] in NEEDS_ATTENTION or s["health"] == "dry" for s in spots),
+                "dry": sum(s["health"] == "dry" for s in spots),
                 "unclear": status.count("unclear"),
                 "spots": spots,
             }
@@ -179,11 +264,14 @@ class Drive:
             writer.writerow({**spot, "lean_degrees": lean, "source": snapshot["source"]})
         return out.getvalue()
 
+    def path(self):
+        """Where this drive is saved, without the file ending."""
+        return os.path.join(self.save_dir, f"drive_{self.started_at:%Y%m%d_%H%M%S}_{self.source}")
+
     def _save(self):
         """Keep the drive on disk, so a crash or flat battery doesn't lose it."""
         os.makedirs(self.save_dir, exist_ok=True)
-        name = f"drive_{self.started_at:%Y%m%d_%H%M%S}_{self.source}.json"
-        path = os.path.join(self.save_dir, name)
+        path = self.path() + ".json"
         with open(path + ".tmp", "w") as f:
             json.dump(self.snapshot(), f, indent=2)
         os.replace(path + ".tmp", path)

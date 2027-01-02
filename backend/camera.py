@@ -152,6 +152,7 @@ class Camera:
         self.health_checker = None
         self.tracked_run = None
         self.motion = Motion()
+        self.work_ms = None  # time spent on the latest picture
         self.rejoiner = Rejoiner()
         self.row_filter = RowFilter()
         self.found = set()  # plants sighted with full confidence
@@ -260,6 +261,7 @@ class Camera:
             self.row_filter = RowFilter()
             self.found = set()
             self._record(None)
+        started = time.perf_counter()
         moved = self.motion.update(frame)
         for tracker in getattr(self.model.predictor, "trackers", []):
             tracker.gmc = self.motion
@@ -325,6 +327,7 @@ class Camera:
             self.drive.arrange()
             self.drive.settle(now)
         self.publish(frame)
+        self.work_ms = round((time.perf_counter() - started) * 1000)
 
     def _record(self, recorder):
         if self.recorder:
@@ -339,7 +342,7 @@ class Camera:
         try:
             if not self.recorder:
                 self._record(Recorder(self.drive.path()))
-            self.recorder.add(frame, now, sightings, moved)
+            self.recorder.add(frame, now, sightings, moved, self.work_ms)
         except OSError as error:
             print(f"This drive's pictures are not being saved: {error}")
 

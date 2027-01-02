@@ -21,9 +21,10 @@ class Recorder:
         self.next_picture = None
         self.saved = 0
 
-    def add(self, frame, now, sightings, moved=None):
+    def add(self, frame, now, sightings, moved=None, work_ms=None):
         """frame must be clean, before anything is drawn on it. moved is how
-        far the scene shifted since the last picture, if known."""
+        far the scene shifted since the last picture, if known, and work_ms
+        how long that one took to check."""
         name = None
         if self.saved < MAX_PICTURES and (self.next_picture is None or now >= self.next_picture):
             name = f"{os.path.basename(self.folder)[:-9]}_{self.saved:06d}.jpg"
@@ -31,7 +32,7 @@ class Recorder:
             self.next_picture = now + PICTURE_SECONDS
             self.saved += 1
         self.log.write(json.dumps({"t": round(now, 3), "picture": name,
-                                   "moved": moved, "plants": sightings}) + "\n")
+                                   "moved": moved, "work_ms": work_ms, "plants": sightings}) + "\n")
 
     def close(self):
         self.log.close()

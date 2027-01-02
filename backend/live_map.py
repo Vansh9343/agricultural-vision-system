@@ -15,10 +15,12 @@ import io
 import os
 import secrets
 import socket
+import sys
 import threading
 
 from flask import Flask, Response, jsonify, request, send_from_directory
 
+from awake import keep_awake
 from demo import SPACING_M, run_demo
 from drive import Drive, number_or_none
 
@@ -187,6 +189,9 @@ def main():
                         help="also show the map and camera on this public site")
     parser.add_argument("--port", type=int, default=5000)
     args = parser.parse_args()
+    if sys.platform == "win32" and not keep_awake()[0]:
+        print("Windows may put this laptop to sleep during a drive. "
+              "Set Sleep to Never in Settings > System > Power & battery.")
 
     drive = Drive(SAVE_DIR)
     camera = None

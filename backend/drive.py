@@ -14,6 +14,8 @@ from stem import is_upright
 
 # A plant must be seen in this many frames before it goes on the map.
 MIN_SIGHTINGS = 3
+# A plant that left the picture after fewer sightings than this was a mistake.
+GLIMPSES = 5
 # A missed spot is only marked between plants seen this often, because a plant the
 # model picks up late would look like a gap at first.
 GAP_SIGHTINGS = 10
@@ -46,6 +48,7 @@ class Drive:
         self.spots = []
         self.next_id = 1
         self.row_map = RowMap()
+        self.glimpsed = set()  # spots of plants seen too briefly to be real
         self.hidden = set()  # spots that may be plants already counted
         self.gap_spots = {}  # (plant before, plant after, which one) -> empty spot
         self.removed_gaps = set()
@@ -145,6 +148,11 @@ class Drive:
                 return  # Real distance is better, and _add_empty_spots uses it.
             self.hidden = {self.plants[p]["spot"]["id"] for p in self.row_map.pending()
                            if p in self.plants and self.plants[p]["spot"]}
+            latest = max((plant["last_seen"] for plant in self.plants.values()), default=0)
+            self.glimpsed = {
+                plant["spot"]["id"] for plant in self.plants.values()
+                if plant["spot"] and plant["sightings"] < GLIMPSES
+                and latest - plant["last_seen"] > SETTLE_SECONDS}
             sure = {p for p, plant in self.plants.items()
                     if plant["spot"] and plant["sightings"] >= GAP_SIGHTINGS}
             shown = {spot["id"] for spot in self.spots}
@@ -226,7 +234,7 @@ class Drive:
             counts = {}
             spots = []
             for spot in self.spots:
-                if spot["id"] in self.hidden:
+                if spot["id"] in self.hidden | self.glimpsed:
                     continue
                 counts[spot["row"]] = counts.get(spot["row"], 0) + 1
                 spots.append({**spot, "number": counts[spot["row"]]})

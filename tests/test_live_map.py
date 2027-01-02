@@ -239,8 +239,11 @@ def test_the_scene_shows_how_far_the_camera_moved():
 
 
 def test_plants_behind_the_row_and_double_boxes_are_left_out():
-    plant, lower_half = (400, 50, 800, 690), (480, 400, 760, 690)
-    behind, small_in_row = (900, 250, 1040, 390), (1000, 480, 1150, 690)
-    assert in_row([plant, lower_half, behind, small_in_row], [600, 610, 970, 1070], 720) == [
-        True, False, False, True]
+    # Boxes from real drives on 2 January.
+    brinjal, chilli, behind = (195, 290, 646, 720), (667, 285, 915, 720), (51, 356, 259, 548)
+    lower_half = (787, 553, 919, 720)
+    assert in_row([brinjal, chilli, behind, lower_half], [420, 791, 189, 853], 720) == [
+        True, True, False, False]
+    row = [(135, 142, 354, 460), (430, 143, 687, 467), (648, 137, 1043, 521)]
+    assert in_row([*row, (894, 194, 1139, 409)], [313, 590, 892, 1041], 720) == [True] * 3 + [False]
     assert in_row([], [], 720) == []

@@ -21,15 +21,17 @@ class Recorder:
         self.next_picture = None
         self.saved = 0
 
-    def add(self, frame, now, sightings):
-        """frame must be clean, before anything is drawn on it."""
+    def add(self, frame, now, sightings, moved=None):
+        """frame must be clean, before anything is drawn on it. moved is how
+        far the scene shifted since the last picture, if known."""
         name = None
         if self.saved < MAX_PICTURES and (self.next_picture is None or now >= self.next_picture):
             name = f"{os.path.basename(self.folder)[:-9]}_{self.saved:06d}.jpg"
             cv2.imwrite(os.path.join(self.folder, name), frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
             self.next_picture = now + PICTURE_SECONDS
             self.saved += 1
-        self.log.write(json.dumps({"t": round(now, 3), "picture": name, "plants": sightings}) + "\n")
+        self.log.write(json.dumps({"t": round(now, 3), "picture": name,
+                                   "moved": moved, "plants": sightings}) + "\n")
 
     def close(self):
         self.log.close()

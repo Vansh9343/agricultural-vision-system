@@ -20,13 +20,16 @@ BLIND_FRAMES = 5
 # because plants close to the camera move faster in the picture.
 DOUBT = 0.5
 LONGER = 1.5
-LOST = 600  # Doubt in pixels for each picture where the movement was unclear
+SAME_PLACE = 40  # Spread in pixels of a plant's position between two pictures
+FOLLOWED = 1.5  # How much the tracker's word counts, when the camera hardly moved
+LOST = 300  # Doubt in pixels for each picture where the movement was unclear
 # When the camera comes back to plants it has already counted, this many sightings
 # are needed to recognise them. Until PENDING_VIEWS, they stay off the map.
 RECALL_VIEWS = 5
 PENDING_VIEWS = 25
 RECALL_SCORE = 1.3
 CROPS = 3
+TURNED = 50  # Movement needed before the row is listed from the other end
 
 
 class RowMap:
@@ -39,12 +42,14 @@ class RowMap:
         self.blind = 0  # frames since plants were last seen
         self.alias = {}
         self.extra = 0  # plants named here and not by the tracker
+        self.named = set()
         self.votes = {}  # plant -> {crop: votes}
         self.doubt = 0.0  # grows with every movement
         self.left = []  # the doubt and offset when each stretch was last in view
         self.apart = []  # for each stretch, how far its plants can be from where they
         # seem to be, compared with each older stretch: (lowest, highest)
         self.seen_offset = None  # the offset when plants were last in view
+        self.step = 0.0  # the latest movement
         self.moved = 0.0  # movement of the scene since then
         self.scene, self.near = 300.0, 400.0  # total movement of the scene, and of plants
         self.same = {}  # plant counted by mistake -> the plant it really is
@@ -58,14 +63,19 @@ class RowMap:
         """
         if moved is None:
             self.doubt += LOST
+            if self.offset is not None and crops is not None:
+                self.offset -= self.step  # The camera most likely kept moving as it was
         elif self.offset is not None:
             step = moved * min(3, max(1, self.near / self.scene))
             self.offset -= step
+            self.step = step
             self.moved += moved
             self.doubt += abs(step) * DOUBT
         if not seen:
             self.blind += 1
             return {}
+        if crops:
+            return self._locate_by_crop(seen, moved, crops)
         ids = {i: self.alias[i] for i in seen if i in self.alias}
         if not ids and self.stretches and (
                 self.blind <= BLIND_FRAMES if moved is None
@@ -102,13 +112,7 @@ class RowMap:
             ids = {i: self.same.get(p, p) for i, p in ids.items()}
         else:
             # Nothing links this view to the last one, so the distance is unknown.
-            offset, stretch = self.offset or 0.0, {}
-            self.apart.append({id(s): self._range(*left)
-                               for s, left in zip(self.stretches, self.left)})
-            self.left.append((self.doubt, offset))
-            self.stretches.append(stretch)
-            self.travel.append(0.0)
-            self.current = len(self.stretches) - 1
+            offset, stretch = self._begin()
         self.offset = self.seen_offset = offset
         self.moved = 0.0
         self.left[self.current] = self.doubt, offset
@@ -120,19 +124,129 @@ class RowMap:
                 near = [(abs(here - position), plant)
                         for plant, (position, _, other) in stretch.items()
                         if plant not in ids.values() and abs(here - position) < max(width, other) / 2]
-                ids[i] = self.alias[i] = min(near)[1] if near else i
-            position, views, _ = stretch.get(ids[i], (here, 0, width))
-            if views < SETTLE_VIEWS:
-                position = (position * views + here) / (views + 1)
-            stretch[ids[i]] = [position, views + 1, width]
+                ids[i] = self.alias[i] = min(near)[1] if near else self._name(i)
+            self._note(stretch, ids[i], here, width)
         self.together.update(frozenset(pair) for pair in combinations(ids.values(), 2))
-        for i, crop in (crops or {}).items():
-            if crop and i in ids:
-                votes = self.votes.setdefault(ids[i], {})
-                votes[crop[0]] = votes.get(crop[0], 0) + crop[1]
-        if self._recall():
-            ids = {i: self.alias[i] for i in ids}
         return ids
+
+    def _begin(self):
+        """Start a new stretch of plants."""
+        offset, stretch = self.offset or 0.0, {}
+        self.apart.append({id(s): self._range(*left)
+                           for s, left in zip(self.stretches, self.left)})
+        self.left.append((self.doubt, offset))
+        self.stretches.append(stretch)
+        self.travel.append(0.0)
+        self.current = len(self.stretches) - 1
+        return offset, stretch
+
+    @staticmethod
+    def _note(stretch, plant, here, width):
+        position, views, _ = stretch.get(plant, (here, 0, width))
+        if views < SETTLE_VIEWS:
+            position = (position * views + here) / (views + 1)
+        stretch[plant] = [position, views + 1, width]
+
+    def _name(self, i):
+        """A name for a new plant: its tracker id, unless another plant has that name."""
+        if i in self.named:
+            self.extra += 1  # Tracker ids are above zero, so names below it are free.
+            return -self.extra
+        self.named.add(i)
+        return i
+
+    def _locate_by_crop(self, seen, moved, crops):
+        """Like locate, but decides on the whole picture at once. A tracker follows each
+        plant alone, so with few pictures a second it takes a plant for its neighbour."""
+        unsure = SAME_PLACE + (self.doubt - self.left[self.current][0] if self.stretches else 0)
+        trust = 0 if moved is None else FOLLOWED * math.exp(-abs(moved) / 80)
+        ids, offset = {}, self.offset or 0.0
+        widest = max(width for _, width in seen.values())
+        if self.stretches and (not self.blind or unsure < widest):
+            ids, offset = self._match(seen, crops, unsure, trust)
+        if not ids and (not self.stretches or unsure > widest / 2):
+            offset, stretch = self._begin()
+        else:
+            stretch = self.stretches[self.current]
+            self.travel[self.current] += offset - self.seen_offset
+            if ids and abs(self.moved) > 5 and trust:
+                self.scene += abs(self.moved)
+                self.near += (self.seen_offset - offset) * (1 if self.moved > 0 else -1)
+        self.offset = self.seen_offset = offset
+        self.moved, self.blind = 0.0, 0
+        self.left[self.current] = self.doubt, offset
+        for i, (x, width) in seen.items():
+            self.alias[i] = ids[i] if i in ids else self._name(i)
+            self._note(stretch, self.alias[i], x + offset, width)
+            if crops.get(i):
+                name, sure = crops[i]
+                votes = self.votes.setdefault(self.alias[i], {})
+                votes[name] = votes.get(name, 0) + sure
+        self.together.update(
+            frozenset(pair) for pair in combinations([self.alias[i] for i in seen], 2))
+        self._recall()
+        self._drop_twins()
+        return {i: self.alias[i] for i in seen}
+
+    def _match(self, seen, crops, unsure, trust):
+        """Find the camera position that explains this picture best, from the crops, the
+        distances and the order of the plants. Returns ({tracker id: plant}, offset)."""
+        stretch = self.stretches[self.current]
+        plants = sorted(stretch, key=lambda p: stretch[p][0])
+        boxes = sorted(seen, key=lambda i: seen[i][0])
+        fit = {(i, p): 1 + self._looks_like(crops.get(i), p)
+               + (trust if self.alias.get(i) == p
+                  or abs(seen[i][0] + self.offset - stretch[p][0]) < seen[i][1] / 4 else 0)
+               for i in boxes for p in plants}
+        best = -math.inf, {}, self.offset
+        for offset in {stretch[p][0] - seen[i][0] for i in boxes for p in plants}:
+            # Best way to pair boxes with plants from left to right: score, then pairs.
+            line = [(0.0, ())] * (len(plants) + 1)
+            for i in boxes:
+                x, width = seen[i]
+                row = [line[0]]
+                for n, p in enumerate(plants):
+                    choice = max(row[n], line[n + 1], key=lambda c: c[0])
+                    off = abs(x + offset - stretch[p][0]) / (max(width, stretch[p][2]) / 2)
+                    if off < 1:
+                        score, pairs = line[n]
+                        pair = score + fit[i, p] - off ** 2, (*pairs, (i, p))
+                        choice = max(choice, pair, key=lambda c: c[0])
+                    row.append(choice)
+                line = row
+            score, pairs = line[-1]
+            if pairs:
+                score -= ((offset - self.offset) / unsure) ** 2 / 2
+                best = max(best, (score, dict(pairs), offset), key=lambda b: b[0])
+        score, ids, offset = best
+        if score <= 0:
+            return {}, self.offset
+        return ids, statistics.median(stretch[p][0] - seen[i][0] for i, p in ids.items())
+
+    def _looks_like(self, crop, plant):
+        """Above zero when one look at a plant agrees with what was seen of it before."""
+        votes = self.votes.get(plant)
+        if not crop or not votes:
+            return 0.0
+        name, sure = crop
+        share = (votes.get(name, 0) + 1 / CROPS) / (sum(votes.values()) + 1)
+        return math.log(CROPS * (sure * share + (1 - sure) * (1 - share) / (CROPS - 1)))
+
+    def _drop_twins(self):
+        """One plant can get two names after a jump. They are never seen together."""
+        stretch = self.stretches[self.current]
+        line = sorted(stretch, key=lambda p: stretch[p][0])
+        for one, other in zip(line, line[1:]):
+            a, b = stretch[one], stretch[other]
+            brief = min(a[1], b[1]) < RECALL_VIEWS  # So its place is less exact
+            if (max(a[1], b[1]) >= RECALL_VIEWS
+                    and b[0] - a[0] < max(a[2], b[2]) / (2 if brief else 3)
+                    and self._alike(one, other) > 0
+                    and frozenset((one, other)) not in self.together):
+                real, twin = (one, other) if a[1] >= b[1] else (other, one)
+                self._is_same(twin, real)
+                del stretch[twin]
+                return
 
     def _part(self, seen, ids, offset):
         """Two boxes in one picture are never the same plant. Move one of them to the
@@ -152,10 +266,7 @@ class RowMap:
             _, i, plant = min(((abs(seen[stays][0] + offset - at) + spare(goes, free)[0], goes,
                                spare(goes, free)[1])
                               for stays, goes in ((one, other), (other, one))), key=lambda fit: fit[0])
-            if plant is None:  # Tracker ids are above zero, so this name is free.
-                self.extra += 1
-                plant = -self.extra
-            ids[i] = self.alias[i] = plant
+            ids[i] = self.alias[i] = self._name(i) if plant is None else plant
 
     def _alike(self, one, other):
         """Above zero when two plants look like the same crop, below when they don't."""
@@ -301,7 +412,7 @@ class RowMap:
         lines = []
         for stretch, travel in zip(self.stretches, self.travel):
             line = sorted((stretch[p][0], p) for p in stretch if p in plants)
-            lines.append(line[::-1] if travel < 0 else line)
+            lines.append(line[::-1] if travel < -TURNED else line)
         gaps = sorted(abs(b[0] - a[0]) for line in lines for a, b in zip(line, line[1:]))
         usual = None
         # Two gaps can't show which one is unusual. With more, the smaller half can,

@@ -185,3 +185,25 @@ def test_a_plant_still_being_compared_is_on_the_finished_map(drive):
     assert len(drive.snapshot()["spots"]) == 1  # It could be the first one again
     drive.finish()
     assert len(drive.snapshot()["spots"]) == 2
+
+
+def test_a_tracker_that_slides_to_the_next_plant_does_not_mix_them():
+    """Few pictures a second: between two pictures the camera passes a whole plant."""
+    row_map = RowMap()
+    for _ in range(6):
+        row_map.locate({1: (300, 300), 2: (700, 300)}, 0.0, {1: ("tomato", .8), 2: ("brinjal", .9)})
+    for _ in range(6):  # Number 1 is now on a chilli further left, number 2 on the tomato.
+        row_map.locate({1: (320, 300), 2: (720, 300)}, None, {1: ("chilli", .7), 2: ("tomato", .8)})
+    found = [p for p, _ in row_map.order({p for p in row_map.stretches[0]})]
+    assert sorted(list(row_map.votes[p]) for p in found) == [["brinjal"], ["chilli"], ["tomato"]]
+
+
+def test_a_plant_glimpsed_once_or_twice_is_dropped(drive):
+    for n in range(40):
+        seen = {1: 100, 2: 500} | ({3: 900} if n < 3 else {})
+        ids = drive.locate({i: (x, 200) for i, x in seen.items()}, 0.0,
+                           {i: ("tomato", 0.9) for i in seen})
+        for plant in ids.values():
+            drive.observe(plant, "left", 90, 0.9, n / 10)
+        drive.arrange()
+    assert len(drive.snapshot()["spots"]) == 2

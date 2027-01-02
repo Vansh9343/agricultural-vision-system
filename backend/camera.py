@@ -24,9 +24,9 @@ FOLLOW_CONFIDENCE = 0.1
 IOU = 0.45
 REJOIN_SECONDS = 0.5
 TRACKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tracker.yaml")
-# A plant this much shorter than the tallest one in view, and standing this much higher
-# in the picture, is behind the row and not part of it.
-BEHIND_HEIGHT, BEHIND_RISE = 0.4, 0.1
+# A plant this much shorter than the ones beside it, and standing this much higher in
+# the picture, is behind the row and not part of it.
+BEHIND_HEIGHT, BEHIND_RISE = 0.6, 0.1
 INSIDE = 0.8  # A box with this much of it inside another may be the same plant twice
 RETRY_SECONDS = 2
 SPEED_FRAMES = 150  # Report the speed once, after this many pictures
@@ -99,19 +99,26 @@ def in_row(boxes, soils, height):
     second box on part of a plant. soils: where each stem meets the soil."""
     def size(box):
         return (box[2] - box[0]) * (box[3] - box[1])
-    kept = []
-    tallest = max(boxes, key=lambda box: box[3] - box[1], default=None)
-    for n, (box, soil) in enumerate(zip(boxes, soils)):
-        behind = (box[3] - box[1] < BEHIND_HEIGHT * (tallest[3] - tallest[1])
-                  and box[3] < tallest[3] - BEHIND_RISE * height)
-        part = any(
-            n != m and size(box) < size(other)
-            and (min(box[2], other[2]) - max(box[0], other[0])) * (min(box[3], other[3]) - max(box[1], other[1]))
-            > INSIDE * size(box) and box[2] > other[0] and box[0] < other[2]
-            and abs(soil - soils[m]) < (other[2] - other[0]) / 4
-            for m, other in enumerate(boxes))
-        kept.append(not behind and not part)
-    return kept
+
+    def part_of(box, soil, other, other_soil):
+        across = min(box[2], other[2]) - max(box[0], other[0])
+        down = min(box[3], other[3]) - max(box[1], other[1])
+        return (size(box) < size(other) and across > 0 and down > 0
+                and across * down > INSIDE * size(box)
+                and abs(soil - other_soil) < (other[2] - other[0]) / 2)
+    order = [n for n in sorted(range(len(boxes)), key=lambda n: soils[n])
+             if not any(part_of(boxes[n], soils[n], boxes[m], soils[m])
+                        for m in range(len(boxes)) if m != n)]
+    kept = set()
+    for at, n in enumerate(order):
+        beside = [boxes[m] for m in order[max(0, at - 1):at] + order[at + 1:at + 2]]
+        box = boxes[n]
+        # Every plant beside it is much taller and stands closer to the camera.
+        behind = beside and all(box[3] < other[3] - BEHIND_RISE * height for other in beside) and (
+            box[3] - box[1] < BEHIND_HEIGHT * max(other[3] - other[1] for other in beside))
+        if not behind:
+            kept.add(n)
+    return [n in kept for n in range(len(boxes))]
 
 
 class Camera:
@@ -244,7 +251,7 @@ class Camera:
         # The demo simulates its own plants, so real sightings must stay out of it.
         recording = self.drive.source != "demo"
         if result.boxes.id is None:
-            self._keep(frame, now, [])
+            self._keep(frame, now, [], moved)
             self.drive.locate({}, moved)  # Tells the row map that a frame passed without plants
         else:
             ids, boxes = result.boxes.id.int().tolist(), result.boxes.xyxy.tolist()
@@ -282,7 +289,7 @@ class Camera:
             self._keep(frame, now, [
                 {"id": plant, "place": places.get(plant), "box": [round(v) for v in box],
                  "confidence": round(confidence, 3), "stem": [[round(v) for v in p] for p in keypoints],
-                 "crop": crops.get(plant), "dryness": dryness.get(plant)} for plant, box, confidence, keypoints, *_ in sightings])
+                 "crop": crops.get(plant), "dryness": dryness.get(plant)} for plant, box, confidence, keypoints, *_ in sightings], moved)
             for plant, box, confidence, keypoints, kind, cut_off in sightings:
                 angle = None if cut_off else stem_angle(keypoints, box)
                 dry = result.names[int(kind)] == "dry" if knows_dry else None
@@ -303,7 +310,7 @@ class Camera:
             self.recorder.close()
         self.recorder = recorder
 
-    def _keep(self, frame, now, sightings):
+    def _keep(self, frame, now, sightings, moved=None):
         """Save what the camera saw. A full disk must not stop the drive."""
         if self.drive.source != "camera" or self.drive.state != "driving":
             self._record(None)
@@ -311,7 +318,7 @@ class Camera:
         try:
             if not self.recorder:
                 self._record(Recorder(self.drive.path()))
-            self.recorder.add(frame, now, sightings)
+            self.recorder.add(frame, now, sightings, moved)
         except OSError as error:
             print(f"This drive's pictures are not being saved: {error}")
 

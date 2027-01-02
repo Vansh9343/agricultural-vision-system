@@ -207,3 +207,15 @@ def test_a_plant_glimpsed_once_or_twice_is_dropped(drive):
             drive.observe(plant, "left", 90, 0.9, n / 10)
         drive.arrange()
     assert len(drive.snapshot()["spots"]) == 2
+
+
+def test_one_mix_up_does_not_keep_a_repeated_plant_on_the_map():
+    row_map = RowMap()
+    for _ in range(30):
+        row_map.locate({1: (500, 300)}, 0.0, {1: ("tomato", 0.9)})
+    stretch = row_map.stretches[0]
+    stretch[2] = [610, 20, 300]
+    row_map.votes[2] = {"tomato": 15}
+    row_map.together[frozenset((1, 2))] = 3
+    row_map.locate({1: (500, 300)}, 0.0, {1: ("tomato", 0.9)})
+    assert list(stretch) == [1]

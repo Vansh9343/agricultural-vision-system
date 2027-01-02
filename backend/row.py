@@ -6,6 +6,7 @@ those views gives every plant one position along the row, in picture pixels.
 
 import math
 import statistics
+from collections import Counter
 from itertools import combinations
 
 # Positions settle quickly, and later views would only add drift.
@@ -36,7 +37,7 @@ class RowMap:
     def __init__(self):
         self.stretches = []  # each one: {plant: [position, views, width]}
         self.travel = []  # camera movement along each stretch, to know which end came first
-        self.together = set()  # pairs of plants seen in one picture
+        self.together = Counter()  # pairs of plants -> pictures with both in them
         self.offset = None
         self.current = None  # which stretch the camera is in
         self.blind = 0  # frames since plants were last seen
@@ -243,9 +244,10 @@ class RowMap:
             # Half a plant at the edge of the picture often gets the wrong crop.
             glimpse = few < 2 * RECALL_VIEWS and few * 3 < many
             if (max(a[1], b[1]) >= RECALL_VIEWS
-                    and b[0] - a[0] < max(a[2], b[2]) / (2 if brief else 3)
+                    and b[0] - a[0] < max(a[2], b[2]) / (2 if brief else 2.5)
                     and (glimpse or self._alike(one, other) > 0)
-                    and frozenset((one, other)) not in self.together):
+                    # A mix-up can make it look as if they were, for a few pictures.
+                    and self.together[frozenset((one, other))] * 4 <= few):
                 real, twin = (one, other) if a[1] >= b[1] else (other, one)
                 self._is_same(twin, real)
                 del stretch[twin]
@@ -364,7 +366,9 @@ class RowMap:
     def _is_same(self, plant, real):
         """Forget a plant that was counted twice, and keep what was seen of it."""
         self.same = {p: real if r == plant else r for p, r in self.same.items()} | {plant: real}
-        self.together = {pair - {plant} | {real} if plant in pair else pair for pair in self.together}
+        together, self.together = self.together, Counter()
+        for pair, times in together.items():
+            self.together[pair - {plant} | {real} if plant in pair else pair] += times
         self.alias = {i: real if p == plant else p for i, p in self.alias.items()}
         for crop, votes in self.votes.pop(plant, {}).items():
             mine = self.votes.setdefault(real, {})

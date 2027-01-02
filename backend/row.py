@@ -238,10 +238,13 @@ class RowMap:
         line = sorted(stretch, key=lambda p: stretch[p][0])
         for one, other in zip(line, line[1:]):
             a, b = stretch[one], stretch[other]
-            brief = min(a[1], b[1]) < RECALL_VIEWS  # So its place is less exact
+            few, many = sorted((a[1], b[1]))
+            brief = few < RECALL_VIEWS  # So its place is less exact
+            # Half a plant at the edge of the picture often gets the wrong crop.
+            glimpse = few < 2 * RECALL_VIEWS and few * 3 < many
             if (max(a[1], b[1]) >= RECALL_VIEWS
                     and b[0] - a[0] < max(a[2], b[2]) / (2 if brief else 3)
-                    and self._alike(one, other) > 0
+                    and (glimpse or self._alike(one, other) > 0)
                     and frozenset((one, other)) not in self.together):
                 real, twin = (one, other) if a[1] >= b[1] else (other, one)
                 self._is_same(twin, real)
@@ -406,14 +409,16 @@ class RowMap:
             else:
                 stretch[plant] = [position, views, width]
 
-    def order(self, plants):
+    def order(self, plants, sure=None):
         """The given plants in the order passed, with how many spots were missed
-        before each one: [(plant, missed)]."""
+        before each one: [(plant, missed)]. Only plants in sure count for that."""
+        sure = plants if sure is None else sure
         lines = []
         for stretch, travel in zip(self.stretches, self.travel):
             line = sorted((stretch[p][0], p) for p in stretch if p in plants)
             lines.append(line[::-1] if travel < -TURNED else line)
-        gaps = sorted(abs(b[0] - a[0]) for line in lines for a, b in zip(line, line[1:]))
+        steps = [(a, b) for line in lines for a, b in zip(line, line[1:]) if {a[1], b[1]} <= sure]
+        gaps = sorted(abs(b[0] - a[0]) for a, b in steps)
         usual = None
         # Two gaps can't show which one is unusual. With more, the smaller half can,
         # because missed spots only make gaps bigger.
@@ -430,7 +435,7 @@ class RowMap:
                 missed = 0
                 # Only trust a distance measured inside one picture. Pieced together
                 # from several, it can be far off when the plants aren't in one row.
-                if n and usual and frozenset((plant, line[n - 1][1])) in self.together:
+                if n and usual and {plant, line[n - 1][1]} <= sure and frozenset((plant, line[n - 1][1])) in self.together:
                     missed = int(abs(position - line[n - 1][0]) / usual + 2 - MISSED_FROM) - 1
                 result.append((plant, max(0, missed)))
         return result

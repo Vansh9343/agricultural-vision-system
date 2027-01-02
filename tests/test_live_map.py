@@ -243,7 +243,7 @@ def test_plants_behind_the_row_and_double_boxes_are_left_out():
     brinjal, chilli, behind = (195, 290, 646, 720), (667, 285, 915, 720), (51, 356, 259, 548)
     lower_half = (787, 553, 919, 720)
     assert in_row([brinjal, chilli, behind, lower_half], [420, 791, 189, 853], 720) == [
-        True, True, False, False]
+        "row", "row", "behind", "part"]
     row = [(135, 142, 354, 460), (430, 143, 687, 467), (648, 137, 1043, 521)]
-    assert in_row([*row, (894, 194, 1139, 409)], [313, 590, 892, 1041], 720) == [True] * 3 + [False]
+    assert in_row([*row, (894, 194, 1139, 409)], [313, 590, 892, 1041], 720) == ["row"] * 3 + ["behind"]
     assert in_row([], [], 720) == []

@@ -153,11 +153,12 @@ class Drive:
                 plant["spot"]["id"] for plant in self.plants.values()
                 if plant["spot"] and plant["sightings"] < GLIMPSES
                 and latest - plant["last_seen"] > SETTLE_SECONDS}
-            sure = {p for p, plant in self.plants.items()
-                    if plant["spot"] and plant["sightings"] >= GAP_SIGHTINGS}
+            listed = {p for p, plant in self.plants.items()
+                      if plant["spot"] and plant["spot"]["id"] not in self.glimpsed}
+            sure = {p for p in listed if self.plants[p]["sightings"] >= GAP_SIGHTINGS}
             shown = {spot["id"] for spot in self.spots}
             spots, before = [], None
-            for plant, missed in self.row_map.order(sure):
+            for plant, missed in self.row_map.order(listed, sure):
                 for n in range(missed):
                     key = (before, plant, n)
                     if key not in self.gap_spots:

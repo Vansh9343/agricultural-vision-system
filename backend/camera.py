@@ -27,6 +27,7 @@ TRACKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tracker.yaml
 # A plant this much shorter than the ones beside it, and standing this much higher in
 # the picture, is behind the row and not part of it.
 BEHIND_HEIGHT, BEHIND_RISE = 0.6, 0.1
+BEHIND_MEMORY = 0.6
 INSIDE = 0.8  # A box with this much of it inside another may be the same plant twice
 RETRY_SECONDS = 2
 SPEED_FRAMES = 150  # Report the speed once, after this many pictures
@@ -95,8 +96,9 @@ class Rejoiner:
 
 
 def in_row(boxes, soils, height):
-    """Which boxes are plants of the row: leaves out plants standing behind it, and a
-    second box on part of a plant. soils: where each stem meets the soil."""
+    """What each box is: "row" for a plant of the row, "behind" for a plant standing
+    behind it, or "part" for a second box on a plant. soils: where each stem meets the
+    soil."""
     def size(box):
         return (box[2] - box[0]) * (box[3] - box[1])
 
@@ -109,16 +111,32 @@ def in_row(boxes, soils, height):
     order = [n for n in sorted(range(len(boxes)), key=lambda n: soils[n])
              if not any(part_of(boxes[n], soils[n], boxes[m], soils[m])
                         for m in range(len(boxes)) if m != n)]
-    kept = set()
+    kinds = ["part"] * len(boxes)
     for at, n in enumerate(order):
         beside = [boxes[m] for m in order[max(0, at - 1):at] + order[at + 1:at + 2]]
         box = boxes[n]
         # Every plant beside it is much taller and stands closer to the camera.
         behind = beside and all(box[3] < other[3] - BEHIND_RISE * height for other in beside) and (
             box[3] - box[1] < BEHIND_HEIGHT * max(other[3] - other[1] for other in beside))
-        if not behind:
-            kept.add(n)
-    return [n in kept for n in range(len(boxes))]
+        kinds[n] = "behind" if behind else "row"
+    return kinds
+
+
+class RowFilter:
+    """Remembers which plants stood behind the row, for the odd picture where a plant
+    looks like part of it."""
+
+    def __init__(self):
+        self.behind = {}  # tracker id -> above zero if it was mostly behind lately
+
+    def keep(self, ids, boxes, soils, height):
+        """Which of these boxes are plants of the row: [True or False]."""
+        kept = []
+        for i, kind in zip(ids, in_row(boxes, soils, height)):
+            if kind != "part":
+                self.behind[i] = self.behind.get(i, 0) * BEHIND_MEMORY + (1 if kind == "behind" else -1)
+            kept.append(kind == "row" and self.behind[i] <= 0)
+        return kept
 
 
 class Camera:
@@ -135,6 +153,7 @@ class Camera:
         self.tracked_run = None
         self.motion = Motion()
         self.rejoiner = Rejoiner()
+        self.row_filter = RowFilter()
         self.found = set()  # plants sighted with full confidence
         self.status = "starting"  # starting, ready, live or error
         self.message = "Loading the detection model"
@@ -238,6 +257,7 @@ class Camera:
                 tracker.reset()
             self.tracked_run = self.drive.run
             self.rejoiner = Rejoiner()
+            self.row_filter = RowFilter()
             self.found = set()
             self._record(None)
         moved = self.motion.update(frame)
@@ -271,7 +291,8 @@ class Camera:
                     sightings.append((plant, box, confidence, keypoints, kind, cut_off))
             soils = [keypoints[-1][0] or (box[0] + box[2]) / 2
                      for _, box, _, keypoints, *_ in sightings]
-            wanted = in_row([s[1] for s in sightings], soils, height)
+            wanted = self.row_filter.keep(
+                [s[0] for s in sightings], [s[1] for s in sightings], soils, height)
             sightings = [s for s, keep in zip(sightings, wanted) if keep]
             crops, dryness = {}, {}
             whole = {plant: box for plant, box, *_, cut_off in sightings if not cut_off}

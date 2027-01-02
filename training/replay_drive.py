@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 import cv2
 
-from camera import in_row
+from camera import RowFilter
 from drive import Drive
 from motion import Motion
 from stem import stem_angle
@@ -27,7 +27,7 @@ WIDTH, HEIGHT = 1280, 720
 def replay(lines, pictures, show=print):
     drive = Drive(tempfile.mkdtemp())
     drive.start("camera")
-    motion, shown = Motion(), None
+    motion, row_filter, shown = Motion(), RowFilter(), None
     for line in lines:
         frame = json.loads(line)
         if "moved" in frame:
@@ -38,7 +38,7 @@ def replay(lines, pictures, show=print):
             continue
         plants = frame["plants"]
         soils = [p["stem"][-1][0] or (p["box"][0] + p["box"][2]) / 2 for p in plants]
-        keep = in_row([p["box"] for p in plants], soils, HEIGHT)
+        keep = row_filter.keep([p["id"] for p in plants], [p["box"] for p in plants], soils, HEIGHT)
         whole = {p["id"]: (p, soil) for p, soil, kept in zip(plants, soils, keep)
                  if kept and p["box"][0] > 2 and p["box"][2] < WIDTH - 2}
         places = drive.locate({i: (soil, p["box"][2] - p["box"][0]) for i, (p, soil) in whole.items()},

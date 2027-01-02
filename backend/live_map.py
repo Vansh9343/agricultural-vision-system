@@ -181,7 +181,7 @@ def main():
                         help="camera number, stream address or video file (default 0)")
     parser.add_argument("--model", default=MODEL_PATH, help="detection model (default best1.pt)")
     parser.add_argument("--dry", action="store_true",
-                        help="also report healthy or dry; only for a model trained on dry plants")
+                        help="also report healthy or dry; needs models/dry.pt or a detector trained on dry plants")
     parser.add_argument("--no-camera", action="store_true", help="demo only")
     parser.add_argument("--public", metavar="ADDRESS",
                         help="also show the map and camera on this public site")

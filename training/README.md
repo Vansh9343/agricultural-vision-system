@@ -143,7 +143,7 @@ python backend/live_map.py --model models/field.pt
 
 The map also names each plant as tomato, brinjal or chilli, using `models/crops.pt`. That model is separate and already trained on the 30 December clips and the 31 December workshop video, so your overnight training doesn't touch it. It only knows these three crops, and calls any other plant one of them.
 
-If you trained on dry plants, add `--dry`. The map then also marks dry plants in brown and lists them under **Needs attention**. With the old model it shows tilt only.
+For healthy or dry, add `--dry`. It uses `models/dry.pt` if that file exists, made from online pictures with `python training/train_dry.py data/online/houseplants`. That only reads your own pictures, to count false alarms, and it is untested on dry tomato, brinjal and chilli. The map then also marks dry plants in brown and lists them under **Needs attention**. With the old model it shows tilt only.
 
 ## Public photos
 

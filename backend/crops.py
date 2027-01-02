@@ -9,12 +9,12 @@ MODEL_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file
 SIZE = 160
 
 
-def cut_out(frame, box):
+def cut_out(frame, box, size=SIZE):
     """A square picture around the box, made the same way as for training."""
     x1, y1, x2, y2 = box
     half, x, y = max(x2 - x1, y2 - y1) / 2, (x1 + x2) / 2, (y1 + y2) / 2
     square = frame[max(0, int(y - half)):int(y + half), max(0, int(x - half)):int(x + half)]
-    return cv2.resize(square, (SIZE, SIZE), interpolation=cv2.INTER_AREA)
+    return cv2.resize(square, (size, size), interpolation=cv2.INTER_AREA)
 
 
 class CropNamer:

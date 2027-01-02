@@ -208,3 +208,19 @@ def test_a_camera_drive_keeps_clean_pictures_and_sightings(drive, tmp_path):
     assert cam.recorder is None
     assert len(list(tmp_path.rglob("*_pictures/*.jpg"))) == 3
     assert len(next(tmp_path.rglob("*_sightings.jsonl")).read_text().splitlines()) == 10
+
+
+def test_dry_check_only_runs_when_asked(monkeypatch, drive, tmp_path):
+    import camera as module
+    weights = tmp_path / "dry.pt"
+    weights.touch()
+    monkeypatch.setattr(module, "HEALTH_PATH", str(weights))
+    monkeypatch.setattr(module, "HealthChecker", lambda: "checker")
+    monkeypatch.setattr(module, "CropNamer", lambda: None)
+    monkeypatch.setitem(sys.modules, "ultralytics", type("U", (), {"YOLO": lambda path: None}))
+    for asked in (False, True):
+        cam = Camera("0", "unused.pt", drive, asked)
+        monkeypatch.setattr(cam, "_run_live", lambda: (_ for _ in ()).throw(SystemExit))
+        with pytest.raises(SystemExit):
+            cam._run()
+        assert (cam.health_checker == "checker") is asked

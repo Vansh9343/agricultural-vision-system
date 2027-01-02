@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 from crops import MODEL_PATH as CROPS_PATH, CropNamer
+from health import DRY_FROM, MODEL_PATH as HEALTH_PATH, HealthChecker
 from recorder import Recorder
 from stem import is_upright, stem_angle
 
@@ -94,6 +95,7 @@ class Camera:
         self.knows_dry = knows_dry
         self.recorder = None
         self.crop_namer = None
+        self.health_checker = None
         self.tracked_run = None
         self.rejoiner = Rejoiner()
         self.found = set()  # plants sighted with full confidence
@@ -121,6 +123,11 @@ class Camera:
             self.crop_namer = CropNamer()
         except Exception as error:  # The map still works without crop names.
             print(f"No crop names, because {CROPS_PATH} did not load: {error}")
+        if self.knows_dry and os.path.exists(HEALTH_PATH):
+            try:
+                self.health_checker = HealthChecker()
+            except Exception as error:
+                print(f"No healthy or dry, because {HEALTH_PATH} did not load: {error}")
         while True:
             try:
                 self._run_video() if self.is_file else self._run_live()
@@ -209,7 +216,8 @@ class Camera:
         else:
             ids, boxes = result.boxes.id.int().tolist(), result.boxes.xyxy.tolist()
             plant_ids = self.rejoiner.resolve(dict(zip(ids, boxes)), now)
-            knows_dry = self.knows_dry and "dry" in result.names.values()
+            # The separate check is better at this than the detector, if there is one.
+            knows_dry = self.knows_dry and not self.health_checker and "dry" in result.names.values()
             sightings = []
             for track_id, box, confidence, keypoints, kind in zip(
                     ids, boxes, result.boxes.conf.tolist(), result.keypoints.xy.tolist(),
@@ -227,17 +235,21 @@ class Camera:
                     # A leaning plant still stands where its stem meets the soil.
                     plant: (keypoints[-1][0] or (box[0] + box[2]) / 2, box[2] - box[0])
                     for plant, box, _, keypoints, _, cut_off in sightings if not cut_off})
-            crops = {}
+            crops, dryness = {}, {}
+            whole = {plant: box for plant, box, *_, cut_off in sightings if not cut_off}
             if self.crop_namer:
-                whole = {plant: box for plant, box, *_, cut_off in sightings if not cut_off}
                 crops = dict(zip(whole, self.crop_namer.name(frame, list(whole.values()))))
+            if self.health_checker:
+                dryness = dict(zip(whole, self.health_checker.dryness(frame, list(whole.values()))))
             self._keep(frame, now, [
                 {"id": plant, "place": places.get(plant), "box": [round(v) for v in box],
                  "confidence": round(confidence, 3), "stem": [[round(v) for v in p] for p in keypoints],
-                 "crop": crops.get(plant)} for plant, box, confidence, keypoints, *_ in sightings])
+                 "crop": crops.get(plant), "dryness": dryness.get(plant)} for plant, box, confidence, keypoints, *_ in sightings])
             for plant, box, confidence, keypoints, kind, cut_off in sightings:
                 angle = None if cut_off else stem_angle(keypoints, box)
                 dry = result.names[int(kind)] == "dry" if knows_dry else None
+                if plant in dryness:
+                    dry = dryness[plant] >= DRY_FROM
                 side = "left" if (box[0] + box[2]) / 2 < width / 2 else "right"
                 if recording and not cut_off:
                     self.drive.observe(places[plant], side, angle, confidence, now, dry,

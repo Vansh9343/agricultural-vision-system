@@ -46,6 +46,7 @@ class Drive:
         self.spots = []
         self.next_id = 1
         self.row_map = RowMap()
+        self.hidden = set()  # spots that may be plants already counted
         self.gap_spots = {}  # (plant before, plant after, which one) -> empty spot
         self.removed_gaps = set()
         self.last_distance = {}  # row -> where its latest plant was seen
@@ -70,6 +71,7 @@ class Drive:
                 return
             for spot in self.spots:
                 spot["settled"] = True
+            self.hidden = set()
             self.state = "finished"
             self._save()
 
@@ -126,12 +128,13 @@ class Drive:
                 spot["angle"] = None
                 spot["status"] = "unclear"
 
-    def locate(self, seen):
-        """Tell which plants are in view. seen: {tracker id: (x, width)} in pixels."""
+    def locate(self, seen, moved=None, crops=None):
+        """Tell which plants are in view. seen: {tracker id: (x, width)} in pixels.
+        See RowMap.locate for the rest."""
         with self.lock:
             if self.state != "driving" or self.layout != "one":
                 return {i: i for i in seen}
-            return self.row_map.locate(seen)
+            return self.row_map.locate(seen, moved, crops)
 
     def arrange(self):
         """Put the row in planting order and mark gaps where plants are missing."""
@@ -140,6 +143,8 @@ class Drive:
                 return
             if self.spacing_m and self.position["distance_m"] is not None:
                 return  # Real distance is better, and _add_empty_spots uses it.
+            self.hidden = {self.plants[p]["spot"]["id"] for p in self.row_map.pending()
+                           if p in self.plants and self.plants[p]["spot"]}
             sure = {p for p, plant in self.plants.items()
                     if plant["spot"] and plant["sightings"] >= GAP_SIGHTINGS}
             shown = {spot["id"] for spot in self.spots}
@@ -221,6 +226,8 @@ class Drive:
             counts = {}
             spots = []
             for spot in self.spots:
+                if spot["id"] in self.hidden:
+                    continue
                 counts[spot["row"]] = counts.get(spot["row"], 0) + 1
                 spots.append({**spot, "number": counts[spot["row"]]})
             status = [s["status"] for s in spots]

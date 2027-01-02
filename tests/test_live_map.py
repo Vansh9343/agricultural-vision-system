@@ -1,16 +1,18 @@
 import os
 import sys
 
+import cv2
 import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
 import camera
-from camera import Camera, Rejoiner
+from camera import Camera, Rejoiner, in_row
 from demo import run_demo
 from drive import Drive
 from live_map import create_app
+from motion import Motion
 from stem import stem_angle
 
 BOX = (0, 0, 100, 100)
@@ -224,3 +226,21 @@ def test_dry_check_only_runs_when_asked(monkeypatch, drive, tmp_path):
         with pytest.raises(SystemExit):
             cam._run()
         assert (cam.health_checker == "checker") is asked
+
+
+def test_the_scene_shows_how_far_the_camera_moved():
+    scene = cv2.resize(np.random.default_rng(1).integers(0, 255, (40, 90, 3), np.uint8), (1800, 720))
+    motion = Motion()
+    assert motion.update(scene[:, 300:1580]) == 0
+    assert abs(motion.update(scene[:, 200:1480]) - 100) <= 8
+    assert motion.apply(None)[0, 2] > 90
+    assert motion.apply(None)[0, 2] == 0  # Already passed on
+    assert motion.update(np.zeros((720, 1280, 3), np.uint8)) is None
+
+
+def test_plants_behind_the_row_and_double_boxes_are_left_out():
+    plant, lower_half = (400, 50, 800, 690), (480, 400, 760, 690)
+    behind, small_in_row = (900, 250, 1040, 390), (1000, 480, 1150, 690)
+    assert in_row([plant, lower_half, behind, small_in_row], [600, 610, 970, 1070], 720) == [
+        True, False, False, True]
+    assert in_row([], [], 720) == []

@@ -1,5 +1,6 @@
 import os
 import sys
+from itertools import count
 
 import pytest
 
@@ -124,3 +125,63 @@ def test_scattered_plants_are_not_a_row_with_gaps():
     row_map = RowMap()
     row_map.locate({n: (x, 100) for n, x in enumerate([100, 130, 160, 600, 1000])})
     assert {missed for _, missed in row_map.order(set(range(5)))} == {0}
+
+
+def pass_row(row_map, plants, path, tracker_ids, scene=0.6):
+    """Move the camera along the path past plants 450 pixels apart, and back if it says
+    so. The tracker gives a plant a new number each time it comes into view."""
+    camera, names = path[0], {}
+    for target in path:
+        fast = target < camera  # Swings back with every plant blurred
+        while camera != target:
+            step = max(-150, min(15, target - camera))
+            camera += step
+            seen = {} if fast else {k: k * 450 - camera for k in range(len(plants))
+                                    if 150 < k * 450 - camera < 1130}
+            names = {k: names.get(k) or next(tracker_ids) for k in seen}
+            row_map.locate({names[k]: (x, 320) for k, x in seen.items()}, -step * scene,
+                           {names[k]: (plants[k], 0.9) for k in seen})
+    return [(p, missed) for p, missed in row_map.order({p for s in row_map.stretches for p in s})]
+
+
+def test_a_second_pass_counts_no_plant_twice():
+    row_map = RowMap()
+    plants = ["brinjal", "brinjal", "chilli", "tomato", "chilli", "brinjal"]
+    found = pass_row(row_map, plants, [-700, 2000, -450, 2000], count(1))
+    assert [max(row_map.votes[p]) for p, _ in found] == plants
+    assert all(missed == 0 for _, missed in found)
+
+
+def test_plants_further_along_are_new_even_if_they_look_the_same():
+    row_map, ids = RowMap(), count(1)
+    for n in range(4):
+        for x in range(900, 300, -50):
+            row_map.locate({n + 1: (x, 300)}, -30.0, {n + 1: ("tomato", 0.9)})
+        for _ in range(20):
+            row_map.locate({}, -30.0)
+    assert len(row_map.order({1, 2, 3, 4})) == 4
+
+
+def test_two_boxes_in_one_picture_are_two_plants():
+    row_map = RowMap()
+    row_map.locate({1: (300, 300), 2: (700, 300)}, 0.0)
+    row_map.locate({2: (700, 300)}, 0.0)
+    assert row_map.locate({2: (700, 300), 3: (310, 300)}, 0.0) == {2: 2, 3: 1}
+    # Number 1 comes back, now on the same plant as number 3.
+    assert len(set(row_map.locate({1: (200, 300), 2: (700, 300), 3: (320, 300)}, 0.0).values())) == 3
+
+
+def test_a_plant_still_being_compared_is_on_the_finished_map(drive):
+    def look(plant, x, moved):
+        ids = drive.locate({plant: (x, 300)}, moved, {plant: ("tomato", 0.9)})
+        drive.observe(ids[plant], "left", 90, 0.9, 0)
+        drive.arrange()
+    for _ in range(12):
+        look(1, 500, 0.0)
+    drive.locate({}, -200.0)
+    drive.locate({}, -200.0)
+    for _ in range(12):
+        look(2, 100, 0.0)
+    assert len(drive.snapshot()["spots"]) == 1  # It could be the first one again
+    drive.finish()
+    assert len(drive.snapshot()["spots"]) == 2

@@ -12,6 +12,7 @@ import numpy as np
 
 from crops import MODEL_PATH as CROPS_PATH, CropNamer
 from health import DRY_FROM, MODEL_PATH as HEALTH_PATH, HealthChecker
+from motion import PLANT_SPEED, Motion
 from recorder import Recorder
 from stem import is_upright, stem_angle
 
@@ -22,6 +23,11 @@ KEEP_CONFIDENCE = 0.25  # Enough for a plant that was already found, so its box 
 FOLLOW_CONFIDENCE = 0.1
 IOU = 0.45
 REJOIN_SECONDS = 0.5
+TRACKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tracker.yaml")
+# A plant this much shorter than the tallest one in view, and standing this much higher
+# in the picture, is behind the row and not part of it.
+BEHIND_HEIGHT, BEHIND_RISE = 0.4, 0.1
+INSIDE = 0.8  # A box with this much of it inside another may be the same plant twice
 RETRY_SECONDS = 2
 SPEED_FRAMES = 150  # Report the speed once, after this many pictures
 # People watching on phones share one Wi-Fi, so they get a smaller, slower picture.
@@ -69,8 +75,11 @@ class Rejoiner:
         self.plants = {}  # id -> (last seen, centre x, centre y, width)
         self.alias = {}
 
-    def resolve(self, boxes, now):
-        """boxes: {tracker id: box} for one frame. Returns {tracker id: plant id}."""
+    def resolve(self, boxes, now, moved=0.0):
+        """boxes: {tracker id: box} for one frame. Returns {tracker id: plant id}.
+        moved is how far the scene shifted in the picture since the last frame."""
+        shift = (moved or 0.0) * PLANT_SPEED
+        self.plants = {p: (seen, x + shift, y, w) for p, (seen, x, y, w) in self.plants.items()}
         taken = {self.alias[i] for i in boxes if i in self.alias}
         for i, (x1, y1, x2, y2) in boxes.items():
             x, y, width = (x1 + x2) / 2, (y1 + y2) / 2, x2 - x1
@@ -85,6 +94,26 @@ class Rejoiner:
         return {i: self.alias[i] for i in boxes}
 
 
+def in_row(boxes, soils, height):
+    """Which boxes are plants of the row: leaves out plants standing behind it, and a
+    second box on part of a plant. soils: where each stem meets the soil."""
+    def size(box):
+        return (box[2] - box[0]) * (box[3] - box[1])
+    kept = []
+    tallest = max(boxes, key=lambda box: box[3] - box[1], default=None)
+    for n, (box, soil) in enumerate(zip(boxes, soils)):
+        behind = (box[3] - box[1] < BEHIND_HEIGHT * (tallest[3] - tallest[1])
+                  and box[3] < tallest[3] - BEHIND_RISE * height)
+        part = any(
+            n != m and size(box) < size(other)
+            and (min(box[2], other[2]) - max(box[0], other[0])) * (min(box[3], other[3]) - max(box[1], other[1]))
+            > INSIDE * size(box) and box[2] > other[0] and box[0] < other[2]
+            and abs(soil - soils[m]) < (other[2] - other[0]) / 4
+            for m, other in enumerate(boxes))
+        kept.append(not behind and not part)
+    return kept
+
+
 class Camera:
     def __init__(self, source, model_path, drive, knows_dry=False):
         self.is_file = os.path.isfile(source)
@@ -97,6 +126,7 @@ class Camera:
         self.crop_namer = None
         self.health_checker = None
         self.tracked_run = None
+        self.motion = Motion()
         self.rejoiner = Rejoiner()
         self.found = set()  # plants sighted with full confidence
         self.status = "starting"  # starting, ready, live or error
@@ -203,7 +233,10 @@ class Camera:
             self.rejoiner = Rejoiner()
             self.found = set()
             self._record(None)
-        result = self.model.track(frame, persist=True, tracker="bytetrack.yaml",
+        moved = self.motion.update(frame)
+        for tracker in getattr(self.model.predictor, "trackers", []):
+            tracker.gmc = self.motion
+        result = self.model.track(frame, persist=True, tracker=TRACKER,
                                   conf=FOLLOW_CONFIDENCE, iou=IOU,
                                   agnostic_nms=True,  # One plant can't be healthy and dry at once
                                   verbose=False)[0]
@@ -212,10 +245,10 @@ class Camera:
         recording = self.drive.source != "demo"
         if result.boxes.id is None:
             self._keep(frame, now, [])
-            self.drive.locate({})  # Tells the row map that a frame passed without plants
+            self.drive.locate({}, moved)  # Tells the row map that a frame passed without plants
         else:
             ids, boxes = result.boxes.id.int().tolist(), result.boxes.xyxy.tolist()
-            plant_ids = self.rejoiner.resolve(dict(zip(ids, boxes)), now)
+            plant_ids = self.rejoiner.resolve(dict(zip(ids, boxes)), now, moved)
             # The separate check is better at this than the detector, if there is one.
             knows_dry = self.knows_dry and not self.health_checker and "dry" in result.names.values()
             sightings = []
@@ -229,18 +262,23 @@ class Camera:
                     # A plant cut off by the side of the picture gives a wrong angle.
                     cut_off = box[0] <= 2 or box[2] >= width - 2
                     sightings.append((plant, box, confidence, keypoints, kind, cut_off))
-            places = {}
-            if recording:
-                places = self.drive.locate({
-                    # A leaning plant still stands where its stem meets the soil.
-                    plant: (keypoints[-1][0] or (box[0] + box[2]) / 2, box[2] - box[0])
-                    for plant, box, _, keypoints, _, cut_off in sightings if not cut_off})
+            soils = [keypoints[-1][0] or (box[0] + box[2]) / 2
+                     for _, box, _, keypoints, *_ in sightings]
+            wanted = in_row([s[1] for s in sightings], soils, height)
+            sightings = [s for s, keep in zip(sightings, wanted) if keep]
             crops, dryness = {}, {}
             whole = {plant: box for plant, box, *_, cut_off in sightings if not cut_off}
             if self.crop_namer:
                 crops = dict(zip(whole, self.crop_namer.name(frame, list(whole.values()))))
             if self.health_checker:
                 dryness = dict(zip(whole, self.health_checker.dryness(frame, list(whole.values()))))
+            places = {}
+            if recording:
+                places = self.drive.locate({
+                    # A leaning plant still stands where its stem meets the soil.
+                    plant: (keypoints[-1][0] or (box[0] + box[2]) / 2, box[2] - box[0])
+                    for plant, box, _, keypoints, _, cut_off in sightings if not cut_off},
+                    moved, crops)
             self._keep(frame, now, [
                 {"id": plant, "place": places.get(plant), "box": [round(v) for v in box],
                  "confidence": round(confidence, 3), "stem": [[round(v) for v in p] for p in keypoints],
